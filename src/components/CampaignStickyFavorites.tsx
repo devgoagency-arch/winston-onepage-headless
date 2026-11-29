@@ -1,33 +1,42 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ProductCard from './ProductCard';
 import { ArmaTuBlackStrip } from './ArmaTuBlackProgress';
-import { isArmaLowPriority } from '../lib/blackDays';
+import { isOnSaleProduct, orderBlackDays } from '../lib/blackDays';
 import { MENU_CATEGORIES, EXCLUDED_SLUGS } from '../lib/menuCategories';
 import { filterByColors, filterByTallas, pickMatchedTalla } from '../lib/productFilters';
 
-// Black Days: con descuento primero (mayor %), luego el resto; las medias siempre al final (siguen disponibles).
-// Mismo criterio que la tarjeta (precio menor al normal): así el orden y la pestaña coinciden con lo que se ve.
-const isOnSaleProduct = (p: any) => Number(p.prices?.price) > 0 && Number(p.prices?.regular_price) > Number(p.prices?.price);
-const discountOf = (p: any) => 1 - Number(p.prices?.price) / Number(p.prices?.regular_price);
-function orderBlackDays(list: any[]): any[] {
-  const sorted = (group: any[]) => [...group.filter(isOnSaleProduct).sort((a, b) => discountOf(b) - discountOf(a)), ...group.filter(p => !isOnSaleProduct(p))];
-  return [...sorted(list.filter(p => !isArmaLowPriority(p))), ...sorted(list.filter(isArmaLowPriority))];
-}
 // Enlaces viejos (anuncios) a la pestaña "Arma tu Black" ahora llevan a Ropa.
 const tabAlias = (tab: string) => (tab === 'arma' ? '249' : tab);
+
+function scheduleIdle(cb: () => void, timeout = 1500): () => void {
+  if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function') {
+    const id = (window as any).requestIdleCallback(cb, { timeout });
+    return () => (window as any).cancelIdleCallback?.(id);
+  }
+  const id = setTimeout(cb, 200);
+  return () => clearTimeout(id);
+}
 
 interface Product {
   on_sale?: boolean;
   id: number;
   name: string;
   slug: string;
-  permalink: string;
+  type?: string;
+  permalink?: string;
   prices: any;
   images: { src: string; alt: string; }[];
   categories?: { id: number; name: string; slug: string }[];
-  attributes: any[];
-  variations: any[];
+  tags?: { id: number }[];
+  attributes?: any[];
+  variations?: any[];
   variation_images_map?: Record<string, any[]>;
+  sizes_in_stock?: string[];
+  colors_in_stock?: string[];
+  stock_status?: string;
+  menu_order?: number;
+  date_created?: string | null;
+  featured?: boolean;
 }
 
 const CATEGORIES = [
@@ -109,8 +118,9 @@ export default function CampaignStickyFavorites({
     if (page > 1) url += `&page=${page}`;
     return url;
   };
-  const defaultCache = initialCache || { 'all': initialProducts };
-  const defaultProducts = initialCache ? (initialCache[blackDays ? 'sale' : 'all'] || []) : initialProducts;
+  const initialTabId = blackDays ? 'sale' : 'all';
+  const defaultCache = initialCache || { [initialTabId]: initialProducts };
+  const defaultProducts = initialCache ? (initialCache[initialTabId] || []) : initialProducts;
 
   const [products, setProducts] = useState<Product[]>(defaultProducts);
   const [categoryCache, setCategoryCache] = useState<Record<string | number, Product[]>>(defaultCache);
@@ -132,6 +142,14 @@ export default function CampaignStickyFavorites({
   const [hasMore, setHasMore] = useState<Record<string, boolean>>({});
   const [loadingMore, setLoadingMore] = useState(false);
 
+  // Refs para carga estática en idle/bajo demanda de Black Days sin duplicar peticiones ni condiciones de carrera
+  const activeCategoryIdRef = useRef<string>(String(campaignCategories[0].id));
+  const categoryCacheRef = useRef<Record<string | number, Product[]>>(defaultCache);
+  const loadedFullTabsRef = useRef<Set<string>>(new Set());
+  const inFlightTabsRef = useRef<Map<string, Promise<Product[]>>>(new Map());
+  const manifestRef = useRef<Record<string, string[]> | null>(null);
+  const manifestPromiseRef = useRef<Promise<Record<string, string[]>> | null>(null);
+
   // Estados de Filtros Avanzados
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [selectedTallas, setSelectedTallas] = useState<string[]>([]);
@@ -147,24 +165,185 @@ export default function CampaignStickyFavorites({
     precio: false
   });
 
-
-  // "Hasta 70 % off" reúne todo lo que tiene descuento en cualquier categoría ya cargada (sin repetir).
-  const salePool = useMemo(() => {
-    const seen = new Set<number>();
-    return Object.values(categoryCache).flat().filter((p: any) => p && isOnSaleProduct(p) && !seen.has(p.id) && seen.add(p.id));
-  }, [categoryCache]);
-  useEffect(() => {
-    if (blackDays && activeCategory.id === 'sale') setProducts(salePool);
-  }, [blackDays, activeCategory.id, salePool]);
-
   const toggleSubcat = (slug: string) => {
     setSelectedSubcats(prev => prev.includes(slug) ? prev.filter(s => s !== slug) : [...prev, slug]);
     setVisibleCount(12);
   };
 
+  const getBlackDaysManifest = useCallback(async (): Promise<Record<string, string[]>> => {
+    if (manifestRef.current) return manifestRef.current;
+    if (!manifestPromiseRef.current) {
+      manifestPromiseRef.current = fetch('/data/black-days/manifest.json')
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`Manifest HTTP ${res.status}`);
+          const json = await res.json();
+          if (!json || typeof json !== 'object') throw new Error('Manifest inválido');
+          manifestRef.current = json;
+          return json;
+        })
+        .catch((err) => {
+          manifestPromiseRef.current = null;
+          throw err;
+        });
+    }
+    return manifestPromiseRef.current;
+  }, []);
+
+  const fetchBlackDaysTabData = useCallback(async (tabId: string): Promise<Product[]> => {
+    const existingFlight = inFlightTabsRef.current.get(tabId);
+    if (existingFlight) return existingFlight;
+
+    const task = (async () => {
+      const cat = campaignCategories.find(c => String(c.id) === tabId);
+      let data: Product[] = [];
+      let staticSuccess = false;
+
+      // 1. Cargar JSON estático de la pestaña (en chunks en orden si supera 150 KB)
+      try {
+        const manifest = await getBlackDaysManifest();
+        const files = Array.isArray(manifest[tabId]) && manifest[tabId].length > 0
+          ? manifest[tabId]
+          : [`${tabId}.json`];
+
+        const loaded: Product[] = [];
+        for (const file of files) {
+          const res = await fetch(`/data/black-days/${file}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status} en ${file}`);
+          const chunk = await res.json();
+          if (!Array.isArray(chunk)) throw new Error(`Formato inválido en ${file}`);
+          loaded.push(...chunk);
+        }
+        data = loaded;
+        staticSuccess = true;
+      } catch (staticErr) {
+        console.warn(`[Black Days] Falló carga estática de pestaña ${tabId}, usando respaldo /api/products`, staticErr);
+      }
+
+      // 2. Respaldo /api/products solo si falla el JSON estático
+      if (!staticSuccess) {
+        if (!cat) throw new Error('Error al cargar productos');
+        const res = await fetch(buildProductsUrl(cat, 1));
+        if (!res.ok) throw new Error('Error al cargar productos');
+        data = await res.json();
+        let last = data;
+        for (let page = 2; page <= 3 && last.length >= 100; page++) {
+          const more = await fetch(buildProductsUrl(cat, page));
+          if (!more.ok) break;
+          last = await more.json();
+          data = [...data, ...last];
+        }
+      }
+
+      const seenIds = new Set<number>();
+      const filteredData = data.filter(p => {
+        if (!p || seenIds.has(p.id)) return false;
+        seenIds.add(p.id);
+        return true;
+      });
+
+      loadedFullTabsRef.current.add(tabId);
+      categoryCacheRef.current = { ...categoryCacheRef.current, [tabId]: filteredData };
+      setCategoryCache(prev => ({ ...prev, [tabId]: filteredData }));
+      return filteredData;
+    })().finally(() => {
+      inFlightTabsRef.current.delete(tabId);
+    });
+
+    inFlightTabsRef.current.set(tabId, task);
+    return task;
+  }, [blackDays, getBlackDaysManifest]);
+
+  const loadBlackDaysTab = useCallback(async (
+    tabId: string,
+    options: { showLoading?: boolean; silent?: boolean } = {}
+  ): Promise<Product[] | null> => {
+    const { showLoading = false, silent = false } = options;
+
+    if (loadedFullTabsRef.current.has(tabId) && categoryCacheRef.current[tabId]) {
+      const cached = categoryCacheRef.current[tabId];
+      if (activeCategoryIdRef.current === tabId) {
+        setProducts(cached);
+        setLoading(false);
+        setError(null);
+      }
+      return cached;
+    }
+
+    if (showLoading) {
+      setLoading(true);
+      setError(null);
+    }
+
+    try {
+      const data = await fetchBlackDaysTabData(tabId);
+      if (activeCategoryIdRef.current === tabId) {
+        setProducts(data);
+        setError(null);
+      }
+      return data;
+    } catch (err) {
+      if (!silent && activeCategoryIdRef.current === tabId) {
+        setError(err instanceof Error ? err.message : 'Error al cargar productos');
+      }
+      return null;
+    } finally {
+      if (showLoading && activeCategoryIdRef.current === tabId) {
+        setLoading(false);
+      }
+    }
+  }, [fetchBlackDaysTabData]);
+
+  const prefetchBlackDaysTab = useCallback((tabId: string) => {
+    if (!blackDays) return;
+    if (loadedFullTabsRef.current.has(tabId) || inFlightTabsRef.current.has(tabId)) return;
+    void loadBlackDaysTab(tabId, { showLoading: false, silent: true });
+  }, [blackDays, loadBlackDaysTab]);
+
+  // Carga en modo Black Days: sin /api/products al montar; JSON completo en idle + precarga de otras pestañas en idle
   useEffect(() => {
-    // Ya NO hacemos return temprano si hay initialCache, porque necesitamos
-    // actualizar los 24 productos iniciales (SSR) a los 100 completos en background.
+    if (!blackDays) return;
+
+    let cancelled = false;
+    let cancelIdle: (() => void) | null = null;
+
+    const runIdleQueue = () => {
+      const activeId = activeCategoryIdRef.current;
+      loadBlackDaysTab(activeId, { showLoading: false, silent: true }).then(() => {
+        if (cancelled) return;
+        const rest = campaignCategories
+          .map(c => String(c.id))
+          .filter(id => id !== activeId);
+
+        let index = 0;
+        const prefetchNext = () => {
+          if (cancelled || index >= rest.length) return;
+          const nextId = rest[index++];
+          if (loadedFullTabsRef.current.has(nextId)) {
+            prefetchNext();
+            return;
+          }
+          loadBlackDaysTab(nextId, { showLoading: false, silent: true }).finally(() => {
+            if (!cancelled && index < rest.length) {
+              cancelIdle = scheduleIdle(prefetchNext, 2000);
+            }
+          });
+        };
+
+        cancelIdle = scheduleIdle(prefetchNext, 2000);
+      });
+    };
+
+    cancelIdle = scheduleIdle(runIdleQueue, 1200);
+
+    return () => {
+      cancelled = true;
+      cancelIdle?.();
+    };
+  }, [blackDays, loadBlackDaysTab]);
+
+  // Carga en modo campaña estándar (no Black Days)
+  useEffect(() => {
+    if (blackDays) return;
 
     const prefetchCategories = async () => {
       try {
@@ -177,7 +356,7 @@ export default function CampaignStickyFavorites({
             let data: Product[] = [];
             let jsonSuccess = false;
             
-            if (cat.id !== '921' && !blackDays) {
+            if (cat.id !== '921') {
               try {
                 const staticUrl = `/data/catalog/${cat.slug}-all.json`;
                 const staticRes = await fetch(staticUrl);
@@ -195,14 +374,6 @@ export default function CampaignStickyFavorites({
               const res = await fetch(buildProductsUrl(cat, 1));
               if (!res.ok) return { id: cat.id, data: [] };
               data = await res.json();
-              // Black Days: catálogos de más de 100 productos (zapatos, todos) se piden por páginas.
-              let last = data;
-              for (let page = 2; blackDays && page <= 3 && last.length >= 100; page++) {
-                const more = await fetch(buildProductsUrl(cat, page));
-                if (!more.ok) break;
-                last = await more.json();
-                data = [...data, ...last];
-              }
             }
 
             const seenIds = new Set<number>();
@@ -219,11 +390,12 @@ export default function CampaignStickyFavorites({
         // Si la API devuelve vacío para una categoría, se conserva lo que ya había (render del servidor).
         const newCache: Record<string | number, Product[]> = { ...defaultCache };
         results.forEach(res => { if (res.data.length > 0 || !newCache[res.id]) newCache[res.id] = res.data; });
+        categoryCacheRef.current = newCache;
         setCategoryCache(newCache);
 
-        if (newCache[activeCategory.id]) {
-          console.log('[DIAGNOSTICO] Productos en memoria (después de fetch):', newCache[activeCategory.id].length);
-          setProducts(newCache[activeCategory.id]);
+        if (newCache[activeCategoryIdRef.current]) {
+          console.log('[DIAGNOSTICO] Productos en memoria (después de fetch):', newCache[activeCategoryIdRef.current].length);
+          setProducts(newCache[activeCategoryIdRef.current]);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Error al precargar colecciones');
@@ -232,7 +404,7 @@ export default function CampaignStickyFavorites({
       }
     };
     prefetchCategories();
-  }, [initialCache]);
+  }, [initialCache, blackDays]);
 
   useEffect(() => {
     let lastScrollY = window.scrollY;
@@ -262,6 +434,63 @@ export default function CampaignStickyFavorites({
     return () => clearTimeout(handler);
   }, [localPriceRange]);
 
+  const activateCategoryTab = useCallback((matchedCategory: typeof campaignCategories[number]) => {
+    const tabId = String(matchedCategory.id);
+    activeCategoryIdRef.current = tabId;
+    setActiveCategory(matchedCategory);
+    setVisibleCount(12);
+
+    // Resetear filtros al cambiar de pestaña
+    setSelectedColors([]);
+    setSelectedTallas([]);
+    setSelectedSubcats([]);
+    setPriceRange([0, 99999999]);
+    setLocalPriceRange(['', '']);
+    setSort(SORT_OPTIONS[0]);
+
+    if (blackDays) {
+      if (loadedFullTabsRef.current.has(tabId) && categoryCacheRef.current[tabId]) {
+        setProducts(categoryCacheRef.current[tabId]);
+        setLoading(false);
+        setError(null);
+      } else if (categoryCacheRef.current[tabId]?.length > 0) {
+        setProducts(categoryCacheRef.current[tabId]);
+        setLoading(false);
+        setError(null);
+        void loadBlackDaysTab(tabId, { showLoading: false, silent: true });
+      } else {
+        void loadBlackDaysTab(tabId, { showLoading: true, silent: false });
+      }
+      return;
+    }
+
+    if (categoryCacheRef.current[matchedCategory.id]) {
+      setProducts(categoryCacheRef.current[matchedCategory.id]);
+    } else {
+      fetchProducts(matchedCategory.id);
+    }
+  }, [blackDays, loadBlackDaysTab]);
+
+  // Leer ?campaigntab= solo una vez al montar
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialTab = params.get('campaigntab')?.toLowerCase();
+    if (!initialTab) return;
+
+    const normalize = (str: string) =>
+      str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const normalizedTab = tabAlias(normalize(initialTab));
+
+    const matchedCategory = campaignCategories.find(cat =>
+      normalize(cat.shortName) === normalizedTab ||
+      normalize(cat.name).includes(normalizedTab) ||
+      normalize(cat.id) === normalizedTab
+    );
+    if (matchedCategory) {
+      activateCategoryTab(matchedCategory);
+    }
+  }, []);
+
   useEffect(() => {
     const handleTabChange = (event: Event) => {
       const customEvent = event as CustomEvent<{ tab: string }>;
@@ -281,21 +510,7 @@ export default function CampaignStickyFavorites({
       );
 
       if (matchedCategory) {
-        setActiveCategory(matchedCategory);
-        setVisibleCount(12);
-        
-        // Resetear filtros al cambiar por evento de campaña
-        setSelectedColors([]);
-        setSelectedTallas([]);
-        setPriceRange([0, 99999999]);
-        setLocalPriceRange(['', '']);
-        setSort(SORT_OPTIONS[0]);
-
-        if (categoryCache[matchedCategory.id]) {
-          setProducts(categoryCache[matchedCategory.id]);
-        } else {
-          fetchProducts(matchedCategory.id);
-        }
+        activateCategoryTab(matchedCategory);
 
         // Smooth scroll to the sticky filters section with offset
         setTimeout(() => {
@@ -312,33 +527,15 @@ export default function CampaignStickyFavorites({
     };
 
     window.addEventListener('campaign-tab-changed', handleTabChange);
-    
-    // Check URL on mount
-    const params = new URLSearchParams(window.location.search);
-    const initialTab = params.get('campaigntab')?.toLowerCase();
-    if (initialTab) {
-      const normalize = (str: string) => 
-        str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      const normalizedTab = tabAlias(normalize(initialTab));
-
-      const matchedCategory = campaignCategories.find(cat =>
-        normalize(cat.shortName) === normalizedTab ||
-        normalize(cat.name).includes(normalizedTab) ||
-        normalize(cat.id) === normalizedTab
-      );
-      if (matchedCategory) {
-        setActiveCategory(matchedCategory);
-        setVisibleCount(12);
-        if (categoryCache[matchedCategory.id]) {
-          setProducts(categoryCache[matchedCategory.id]);
-        }
-      }
-    }
-
     return () => window.removeEventListener('campaign-tab-changed', handleTabChange);
-  }, [categoryCache]);
+  }, [activateCategoryTab]);
 
   const fetchProducts = async (categoryId: string | number, page = 1, append = false) => {
+    if (blackDays) {
+      await loadBlackDaysTab(String(categoryId), { showLoading: true, silent: false });
+      return;
+    }
+
     try {
       if (page === 1) setLoading(true);
       else setLoadingMore(true);
@@ -350,7 +547,7 @@ export default function CampaignStickyFavorites({
       let data: Product[] = [];
       let jsonSuccess = false;
       
-      if (cat.id !== '921' && !blackDays) {
+      if (cat.id !== '921') {
         try {
           const staticUrl = `/data/catalog/${cat.slug}-all.json`;
           const staticRes = await fetch(staticUrl);
@@ -386,11 +583,13 @@ export default function CampaignStickyFavorites({
           const existingIds = new Set(prev.map(p => p.id));
           const newOnes = filteredData.filter(p => !existingIds.has(p.id));
           const merged = [...prev, ...newOnes];
+          categoryCacheRef.current = { ...categoryCacheRef.current, [categoryId]: merged };
           setCategoryCache(c => ({ ...c, [categoryId]: merged }));
           return merged;
         });
       } else {
         setProducts(filteredData);
+        categoryCacheRef.current = { ...categoryCacheRef.current, [categoryId]: filteredData };
         setCategoryCache(prev => ({ ...prev, [categoryId]: filteredData }));
       }
     } catch (err) {
@@ -407,22 +606,7 @@ export default function CampaignStickyFavorites({
   };
   const handleCategoryChange = (category: typeof CATEGORIES[0]) => {
     if (category.id === activeCategory.id) return;
-    setActiveCategory(category);
-    setVisibleCount(12);
-
-    // Resetear filtros al cambiar de pestaña de categoría
-    setSelectedColors([]);
-    setSelectedTallas([]);
-    setSelectedSubcats([]);
-    setPriceRange([0, 99999999]);
-    setLocalPriceRange(['', '']);
-    setSort(SORT_OPTIONS[0]);
-
-    if (categoryCache[category.id]) {
-      setProducts(categoryCache[category.id]);
-    } else {
-      fetchProducts(category.id);
-    }
+    activateCategoryTab(category);
 
     // Scroll de vuelta al inicio de la sección para ver los productos del tab nuevo
     setTimeout(() => {
@@ -660,6 +844,8 @@ export default function CampaignStickyFavorites({
                 key={cat.id}
                 className={`filter-btn ${activeCategory.id === cat.id ? 'active' : ''}`}
                 onClick={() => handleCategoryChange(cat)}
+                onMouseEnter={() => blackDays && prefetchBlackDaysTab(String(cat.id))}
+                onTouchStart={() => blackDays && prefetchBlackDaysTab(String(cat.id))}
               >
                 {cat.shortName}
               </button>
@@ -694,7 +880,13 @@ export default function CampaignStickyFavorites({
                 </ul>
               </div>
 
-              <button className="open-filter-drawer-btn" onClick={() => setIsDrawerOpen(true)}>
+              <button
+                className="open-filter-drawer-btn"
+                onClick={() => {
+                  if (blackDays) prefetchBlackDaysTab(String(activeCategory.id));
+                  setIsDrawerOpen(true);
+                }}
+              >
                 Filtro {(selectedColors.length + selectedTallas.length + selectedSubcats.length > 0) && `(${selectedColors.length + selectedTallas.length + selectedSubcats.length})`}
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
@@ -764,7 +956,7 @@ export default function CampaignStickyFavorites({
             {displayedProducts.map((product) => (
               <ProductCard
                 key={product.id}
-                product={product}
+                product={product as any}
                 selectedTalla={pickMatchedTalla(product, selectedTallas)}
               />
             ))}

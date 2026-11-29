@@ -98,7 +98,7 @@ export default function LookSection({ initialData = null, titleOverride, subtitl
             <div className="look-wrapper">
                 <div className="look-grid">
                     <div className="look-image-col">
-                        <img src={data.look_imagen + '.webp'} alt={data.look_titulo} className="lifestyle-image" />
+                        <img src={data.look_imagen + '.webp'} alt={data.look_titulo} className="lifestyle-image" loading="lazy" decoding="async" />
                     </div>
 
                     <div className="look-content-col">

@@ -26,6 +26,12 @@ import {
   filterProductsForCategory,
 } from '../src/lib/snapshotGuard.mjs';
 import { stripHtml, normalizeSlug } from '../src/lib/wcMapper.mjs';
+import {
+  BLACK_DAYS_TAB_IDS,
+  buildBlackDaysSalePool,
+  orderBlackDays,
+  toMinimalBlackDaysProduct,
+} from '../src/lib/blackDays.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -110,6 +116,13 @@ function sortByMenuOrderAndNew(products) {
     return String(a.name || '').localeCompare(String(b.name || ''));
   });
   return sortNewProductsFirst(byMenu);
+}
+
+function sortByPopularityAndNew(products) {
+  const byPopularity = [...products].sort(
+    (a, b) => Number(b.total_sales || 0) - Number(a.total_sales || 0)
+  );
+  return sortNewProductsFirst(byPopularity);
 }
 
 function getProductVariations(p) {
@@ -261,6 +274,106 @@ export function toLightweightCatalogProduct(p, includeSearchText = false) {
   return item;
 }
 
+const BLACK_DAYS_MAX_CHUNK_BYTES = 150 * 1024;
+const BLACK_DAYS_MAX_CHUNK_ITEMS = 100;
+
+function splitIntoChunks(items) {
+  const fullJson = JSON.stringify(items);
+  if (Buffer.byteLength(fullJson, 'utf8') <= BLACK_DAYS_MAX_CHUNK_BYTES) {
+    return [fullJson];
+  }
+
+  const chunks = [];
+  let current = [];
+  let currentBytes = 2; // "[]"
+
+  for (const item of items) {
+    const serialized = JSON.stringify(item);
+    const itemBytes = Buffer.byteLength(serialized, 'utf8') + (current.length > 0 ? 1 : 0);
+    if (
+      current.length > 0 &&
+      (current.length >= BLACK_DAYS_MAX_CHUNK_ITEMS || currentBytes + itemBytes > BLACK_DAYS_MAX_CHUNK_BYTES)
+    ) {
+      chunks.push(JSON.stringify(current));
+      current = [item];
+      currentBytes = 2 + Buffer.byteLength(serialized, 'utf8');
+    } else {
+      current.push(item);
+      currentBytes += itemBytes;
+    }
+  }
+
+  if (current.length > 0) {
+    chunks.push(JSON.stringify(current));
+  }
+
+  return chunks;
+}
+
+export function buildBlackDaysFiles(inStockProducts, parentMap) {
+  const toMinimal = (p) =>
+    toMinimalBlackDaysProduct(toLightweightCatalogProduct(p, false));
+
+  const dedupeById = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const p of list) {
+      if (!p || seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+    return out;
+  };
+
+  // Orden base idéntico al endpoint /api/products?...&orderby=popularity (order='desc' por defecto)
+  const baseListsByTab = {};
+
+  for (const tabId of BLACK_DAYS_TAB_IDS) {
+    if (tabId === 'sale' || tabId === 'all') continue;
+    const matched = dedupeById(filterProductsForCategory(inStockProducts, tabId, parentMap));
+    baseListsByTab[tabId] = sortByPopularityAndNew(matched).map(toMinimal);
+  }
+
+  const dedupedInStock = dedupeById(inStockProducts);
+  baseListsByTab.all = sortByPopularityAndNew(dedupedInStock).map(toMinimal);
+  baseListsByTab.sale = sortByPopularityAndNew(
+    dedupedInStock.filter((p) => p.on_sale || isOnSale(p))
+  ).map(toMinimal);
+
+  const tabLists = {
+    sale: orderBlackDays(buildBlackDaysSalePool(baseListsByTab)),
+    all: orderBlackDays(baseListsByTab.all),
+  };
+
+  for (const tabId of BLACK_DAYS_TAB_IDS) {
+    if (tabId === 'sale' || tabId === 'all') continue;
+    tabLists[tabId] = orderBlackDays(baseListsByTab[tabId]);
+  }
+
+  const files = new Map();
+  const manifest = {};
+
+  for (const tabId of BLACK_DAYS_TAB_IDS) {
+    const list = tabLists[tabId] || [];
+    const chunks = splitIntoChunks(list);
+    if (chunks.length === 1) {
+      const fileName = `${tabId}.json`;
+      files.set(fileName, chunks[0]);
+      manifest[tabId] = [fileName];
+    } else {
+      manifest[tabId] = [];
+      chunks.forEach((payload, idx) => {
+        const fileName = `${tabId}-${idx + 1}.json`;
+        files.set(fileName, payload);
+        manifest[tabId].push(fileName);
+      });
+    }
+  }
+
+  files.set('manifest.json', JSON.stringify(manifest));
+  return { files, manifest, tabLists };
+}
+
 function syncJsonDir(dirPath, expectedFilesMap) {
   fs.mkdirSync(dirPath, { recursive: true });
   // Eliminar JSON obsoletos (incluye productos 404 viejos)
@@ -393,10 +506,15 @@ function main() {
 
   syncJsonDir(catalogDir, catalogFiles);
 
+  // 4. Black Days por pestaña (formato mínimo, partido en chunks <= 150 KB si excede) → public/data/black-days/*.json
+  const blackDaysDir = path.join(ROOT, 'public', 'data', 'black-days');
+  const { files: blackDaysFiles } = buildBlackDaysFiles(inStockProducts, parentMap);
+  syncJsonDir(blackDaysDir, blackDaysFiles);
+
   const elapsedMs = Date.now() - startedAt;
   console.log(
     `[prepare-from-snapshot] ✓ Listo en ${elapsedMs}ms (offline): ` +
-      `${productFiles.size} productos, ${catCatalogCount} categorías (+tienda/sale), ${menuFiles.size} menús.`
+      `${productFiles.size} productos, ${catCatalogCount} categorías (+tienda/sale), ${blackDaysFiles.size} archivos black-days, ${menuFiles.size} menús.`
   );
 }
 

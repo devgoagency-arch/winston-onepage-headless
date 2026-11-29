@@ -8,7 +8,12 @@ import LookOfTheWeek from '../components/LookOfTheWeek.astro';
 import { getLookOfTheWeekData } from '../lib/look';
 import { getHomeBanner } from '../lib/homeBanner';
 import { getSnapshotAllProducts, getSnapshotProductsByCategory } from '../lib/snapshot';
-import { BLACK_DAYS_END } from '../lib/blackDays';
+import {
+    BLACK_DAYS_END,
+    buildBlackDaysSalePool,
+    orderBlackDays,
+    toMinimalBlackDaysProduct,
+} from '../lib/blackDays';
 // Arte nuevo pendiente: configurar una ruta local cuando esté aprobado.
 const BLACK_DAYS_HERO_IMAGE: string = '';
 // Pasada la campaña (30 nov 23:59:59, Bogotá) la página manda a la home sola, sin necesitar otro deploy.
@@ -67,24 +72,47 @@ const stores = [
 ];
 
 
-const [lookData, banner] = await Promise.all([
+const [rawLookData, banner] = await Promise.all([
     getLookOfTheWeekData(),
     getHomeBanner(),
 ]);
-const productsAll = getSnapshotAllProducts(100, 1, 'menu_order', 'asc');
-const ofertas = getSnapshotAllProducts(100, 1, 'price', 'asc', true);
-const zapatos = getSnapshotProductsByCategory('63', 100, 1, 'menu_order', 'asc');
-const zapatos2 = getSnapshotProductsByCategory('63', 100, 2, 'menu_order', 'asc');
-const ropa = getSnapshotProductsByCategory('249', 100, 1, 'menu_order', 'asc');
-const maletas = getSnapshotProductsByCategory('190', 100, 1, 'menu_order', 'asc');
-const accesorios = getSnapshotProductsByCategory('126', 100, 1, 'menu_order', 'asc');
-const sueteres = getSnapshotProductsByCategory('955', 100, 1, 'menu_order', 'asc');
+// Quitar variation_images_map de las props SSR del Look (ProductCard lo carga bajo demanda si cambia de color).
+const lookData = rawLookData && Array.isArray(rawLookData.products)
+    ? {
+        ...rawLookData,
+        products: rawLookData.products.map(({ variation_images_map: _vim, ...rest }: any) => rest),
+    }
+    : rawLookData;
+// Solo los primeros 12 productos de la pestaña inicial ("Hasta 70 % off") en formato mínimo y con el mismo orden de producción.
+const collectAllPages = (fetchPage: (page: number) => any[]) => {
+    const seen = new Set<number>();
+    const out: any[] = [];
+    for (let page = 1; ; page++) {
+        const chunk = fetchPage(page);
+        if (!Array.isArray(chunk) || chunk.length === 0) break;
+        for (const p of chunk) {
+            if (!p || seen.has(p.id)) continue;
+            seen.add(p.id);
+            out.push(p);
+        }
+        if (chunk.length < 100) break;
+    }
+    return out;
+};
+const baseListsByTab: Record<string, any[]> = {
+    '63': collectAllPages((page) => getSnapshotProductsByCategory('63', 100, page, 'popularity', 'desc')),
+    '126': collectAllPages((page) => getSnapshotProductsByCategory('126', 100, page, 'popularity', 'desc')),
+    '190': collectAllPages((page) => getSnapshotProductsByCategory('190', 100, page, 'popularity', 'desc')),
+    '249': collectAllPages((page) => getSnapshotProductsByCategory('249', 100, page, 'popularity', 'desc')),
+    '955': collectAllPages((page) => getSnapshotProductsByCategory('955', 100, page, 'popularity', 'desc')),
+    'all': collectAllPages((page) => getSnapshotAllProducts(100, page, 'popularity', 'desc')),
+    'sale': collectAllPages((page) => getSnapshotAllProducts(100, page, 'popularity', 'desc', true)),
+};
+const initialSaleProducts = orderBlackDays(buildBlackDaysSalePool(baseListsByTab))
+    .slice(0, 12)
+    .map(toMinimalBlackDaysProduct);
 const heroDesktop = BLACK_DAYS_HERO_IMAGE || banner.hero.image_desktop;
 const heroMobile = BLACK_DAYS_HERO_IMAGE || banner.hero.image_mobile || heroDesktop;
-// Pestaña "Hasta 70 % off": todo lo que tiene descuento, de cualquier categoría, de mayor a menor %.
-const productsOfertas = ofertas.filter((p: any) => p.on_sale && Number(p.prices.price) < Number(p.prices.regular_price))
-    .sort((a: any, b: any) => (1 - Number(b.prices.price) / Number(b.prices.regular_price)) - (1 - Number(a.prices.price) / Number(a.prices.regular_price)));
-const initialCache = { all: productsAll, sale: productsOfertas, '63': [...zapatos, ...zapatos2], '249': ropa, '190': maletas, '126': accesorios, '955': sueteres };
 const cards = [
     { title: 'Hasta 70 % off', highlight: 'Zapatos', targetTab: '63', image: '/images/zapatos.jpg', alt: 'Zapatos de cuero para hombre Winston & Harry' },
     { title: 'Arma tu Black', highlight: 'Ropa', targetTab: '249', image: '/images/ropa.jpg', alt: 'Colección de ropa para hombre Winston & Harry' },
@@ -93,6 +121,8 @@ const cards = [
 ];
 ---
 <Layout title="Black Friday 2026 · Black Days hasta 70 % off | Winston & Harry" description="Black Friday en Winston & Harry: Black Days del 23 al 30 de noviembre de 2026. Hasta 70 % off en zapatos de cuero y Arma tu Black en todo lo demás." canonical="https://www.winstonandharrystore.com/black-days">
+    {heroMobile && <link slot="head" rel="preload" as="image" href={heroMobile} media="(max-width: 767px)" fetchpriority="high" />}
+    {heroDesktop && <link slot="head" rel="preload" as="image" href={heroDesktop} media="(min-width: 768px)" fetchpriority="high" />}
     <script slot="head" is:inline define:vars={{ campaignEnd }}>
         // Redirección automática a la home al terminar Black Days (también si la página queda abierta).
         (() => {
@@ -149,7 +179,7 @@ const cards = [
         </section>
         <div class="content-wrapper">
             <CampaignCategoryCards cards={cards} />
-            <CampaignStickyFavorites client:load blackDays={true} initialProducts={productsOfertas} initialCache={initialCache} />
+            <CampaignStickyFavorites client:load blackDays={true} initialProducts={initialSaleProducts} />
             <LookOfTheWeek initialData={lookData} />
             <section class="black-rules"><h2>Vive Black Days en nuestras tiendas</h2><a href="/contacto">Encuentra tu tienda →</a></section>
         </div>
@@ -174,7 +204,7 @@ const cards = [
                     {stores.map(store => (
                         <div class="modal-store-card">
                             <div class="modal-store-image">
-                                <img src={store.image} alt={store.name} />
+                                <img data-src={store.image} alt={store.name} loading="lazy" decoding="async" />
                             </div>
                             <div class="modal-store-info">
                                 <h3 class="modal-store-name">{store.name}</h3>
@@ -222,6 +252,13 @@ const cards = [
 
         function openModal() {
             if (!modal) return;
+            modal.querySelectorAll('img[data-src]').forEach((img) => {
+                const src = img.getAttribute('data-src');
+                if (src) {
+                    img.setAttribute('src', src);
+                    img.removeAttribute('data-src');
+                }
+            });
             modal.classList.add('active');
             modal.setAttribute('aria-hidden', 'false');
             document.body.style.overflow = 'hidden';

@@ -60,6 +60,159 @@ export function isArmaCatalogProduct(p: { slug?: string; name?: string; on_sale?
         && !`${p.slug || ''} ${p.name || ''}`.toLowerCase().includes('escalera');
 }
 
+// Black Days: con descuento primero (mayor %), luego el resto; las medias siempre al final (siguen disponibles).
+// Mismo criterio que la tarjeta (precio menor al normal): así el orden y la pestaña coinciden con lo que se ve.
+export function isOnSaleProduct(p: { prices?: { price?: string | number; regular_price?: string | number } } | null | undefined): boolean {
+    const price = Number(p?.prices?.price);
+    const regular = Number(p?.prices?.regular_price);
+    return price > 0 && regular > price;
+}
+
+export function discountOf(p: { prices?: { price?: string | number; regular_price?: string | number } } | null | undefined): number {
+    const price = Number(p?.prices?.price);
+    const regular = Number(p?.prices?.regular_price);
+    return regular > 0 ? 1 - price / regular : 0;
+}
+
+export function orderBlackDays<T extends { slug?: string; name?: string; prices?: { price?: string | number; regular_price?: string | number } }>(list: T[]): T[] {
+    const sorted = (group: T[]) => [
+        ...group.filter(isOnSaleProduct).sort((a, b) => discountOf(b) - discountOf(a)),
+        ...group.filter(p => !isOnSaleProduct(p)),
+    ];
+    return [
+        ...sorted(list.filter(p => !isArmaLowPriority(p))),
+        ...sorted(list.filter(isArmaLowPriority)),
+    ];
+}
+
+export const BLACK_DAYS_TAB_IDS = ['sale', '63', '249', '190', '126', '955', 'all'] as const;
+
+// Orden exacto de claves JS de categoryCache en producción:
+// numéricas ascendentes ('63','126','190','249','955') primero, luego 'all' y 'sale'.
+export const BLACK_DAYS_SALE_POOL_KEYS = ['63', '126', '190', '249', '955', 'all', 'sale'] as const;
+
+export function buildBlackDaysSalePool<
+    T extends { id: number; prices?: { price?: string | number; regular_price?: string | number } }
+>(baseListsByTab: Record<string, T[] | undefined>): T[] {
+    const seen = new Set<number>();
+    const pool: T[] = [];
+    for (const key of BLACK_DAYS_SALE_POOL_KEYS) {
+        const list = baseListsByTab[key];
+        if (!Array.isArray(list)) continue;
+        for (const p of list) {
+            if (!p || !isOnSaleProduct(p) || seen.has(p.id)) continue;
+            seen.add(p.id);
+            pool.push(p);
+        }
+    }
+    return pool;
+}
+
+function isRelevantCardAttribute(attr: { name?: string; slug?: string } | null | undefined): boolean {
+    const name = String(attr?.name || '').toLowerCase();
+    const slug = String(attr?.slug || '').toLowerCase();
+    return (
+        name.includes('color') ||
+        slug.includes('color') ||
+        name.includes('talla') ||
+        name.includes('tamaño') ||
+        name.includes('tamano') ||
+        name.includes('size') ||
+        name.includes('numero') ||
+        name.includes('nmero') ||
+        slug.includes('talla') ||
+        slug.includes('size')
+    );
+}
+
+export interface MinimalBlackDaysProduct {
+    id: number;
+    name: string;
+    slug: string;
+    type: string;
+    prices: {
+        price: string;
+        regular_price: string;
+        sale_price: string;
+        currency_symbol: string;
+        currency_minor_unit?: number;
+    };
+    on_sale: boolean;
+    images: { src: string; alt: string }[];
+    categories: { id: number; name: string; slug: string }[];
+    tags: { id: number }[];
+    attributes: {
+        name: string;
+        slug: string;
+        terms: { id: number; name: string; slug: string }[];
+    }[];
+    stock_status: string;
+    menu_order: number;
+    date_created: string | null;
+    featured?: boolean;
+    sizes_in_stock?: string[];
+    colors_in_stock?: string[];
+}
+
+/**
+ * Reduce un producto ligero (salida de toLightweightProduct / toLightweightCatalogProduct)
+ * a los campos mínimos requeridos por ProductCard y los filtros de Black Days.
+ * Omite variation_images_map, variations completas y galerías largas.
+ */
+export function toMinimalBlackDaysProduct(lw: any): MinimalBlackDaysProduct {
+    const rawPrices = lw?.prices || {};
+    const price = String(rawPrices.price ?? lw?.price ?? '0');
+    const regularPrice = String(rawPrices.regular_price ?? lw?.regular_price ?? '0');
+    const salePrice = String(rawPrices.sale_price ?? lw?.sale_price ?? '');
+    const prices: MinimalBlackDaysProduct['prices'] = {
+        price,
+        regular_price: regularPrice,
+        sale_price: salePrice,
+        currency_symbol: String(rawPrices.currency_prefix || rawPrices.currency_symbol || '$'),
+    };
+    if (rawPrices.currency_minor_unit) {
+        prices.currency_minor_unit = Number(rawPrices.currency_minor_unit);
+    }
+
+    const item: MinimalBlackDaysProduct = {
+        id: Number(lw.id),
+        name: String(lw.name || ''),
+        slug: String(lw.slug || ''),
+        type: String(lw.type || 'simple'),
+        prices,
+        on_sale: Boolean(lw.on_sale),
+        images: (Array.isArray(lw.images) ? lw.images : [])
+            .slice(0, 2)
+            .map((img: any) => ({ src: String(img?.src || ''), alt: String(img?.alt || '') })),
+        categories: (Array.isArray(lw.categories) ? lw.categories : []).map((c: any) => ({
+            id: Number(c.id),
+            name: String(c.name || ''),
+            slug: String(c.slug || ''),
+        })),
+        tags: (Array.isArray(lw.tags) ? lw.tags : []).map((t: any) => ({ id: Number(t.id) })),
+        attributes: (Array.isArray(lw.attributes) ? lw.attributes : [])
+            .filter(isRelevantCardAttribute)
+            .map((a: any) => ({
+                name: String(a.name || ''),
+                slug: String(a.slug || ''),
+                terms: (Array.isArray(a.terms) ? a.terms : []).map((t: any, idx: number) => ({
+                    id: t.id !== undefined ? Number(t.id) : idx,
+                    name: String(t.name || ''),
+                    slug: String(t.slug || ''),
+                })),
+            })),
+        stock_status: String(lw.stock_status || 'instock'),
+        menu_order: Number(lw.menu_order || 0),
+        date_created: lw.date_created || null,
+    };
+
+    if (lw.featured) item.featured = true;
+    if (Array.isArray(lw.sizes_in_stock)) item.sizes_in_stock = lw.sizes_in_stock;
+    if (Array.isArray(lw.colors_in_stock)) item.colors_in_stock = lw.colors_in_stock;
+
+    return item;
+}
+
 // Escalera de descuentos, de mayor a menor precio: el de menor precio lleva el descuento más hondo.
 function ladderRates(eligibleCount: number): number[] {
     return eligibleCount === 1 ? [15] : eligibleCount === 2 ? [0, 50] : eligibleCount === 3 ? [0, 15, 50] : [0, 0, 50, 50];
