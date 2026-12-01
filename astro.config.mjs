@@ -102,6 +102,8 @@ export default defineConfig({
     })
   ],
   redirects: {
+    // Black Days terminó el 1 dic 2026.
+    '/black-days': { status: 302, destination: '/' },
     // Ya no hay 2x1 en el suéter Escalera (está rebajado 50 %): la página promo redirige a la categoría.
     '/2x1-sueter-tejido-escalera': { status: 302, destination: '/categoria/sueteres-chalecos-hombre' },
     '/review-unicentro': 'https://g.page/r/CUpXPMxMDYUWEBM/review',
