@@ -19,7 +19,7 @@ export interface BlackUnit {
     tags?: { id: number }[];
 }
 
-// Detección por nombre/slug del suéter Escalera (antes 2x1, hoy con precio rebajado propio).
+// Detección por nombre/slug del suéter Escalera (promo 2x1).
 export function isSweaterEscalera(item: BlackUnit): boolean {
     return `${item.slug || ''} ${item.name || ''}`.toLowerCase().includes('escalera');
 }
