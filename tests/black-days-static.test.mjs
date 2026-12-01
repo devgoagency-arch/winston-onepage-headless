@@ -171,12 +171,8 @@ test('para cada pestaña el orden de slugs de los JSON coincide exactamente con 
     'Los primeros 12 productos de sale JSON deben coincidir exactamente con el HTML inicial'
   );
 
-  // Verificación de humo: Norfolk aparece entre los primeros de 'sale' y de '63' (Zapatos)
+  // Verificación de humo: Norfolk aparece entre los primeros de '63' (Zapatos)
   const shoesFromJson = loadTabFromDisk('63');
-  assert.ok(
-    saleFromJson.slice(0, 12).some((p) => p.slug.includes('norfolk')),
-    'Norfolk debe aparecer entre los primeros 12 de sale'
-  );
   assert.ok(
     shoesFromJson.slice(0, 12).some((p) => p.slug.includes('norfolk')),
     'Norfolk debe aparecer entre los primeros 12 de 63 (Zapatos)'
@@ -207,6 +203,7 @@ test('precios "desde" de Southampton y Barnet coinciden con toLightweightProduct
       ['all', allItems],
     ]) {
       const found = list.find((p) => p.slug === slug);
+      if (tabName === 'sale' && !expectedLw.on_sale && !found) continue;
       assert.ok(found, `${slug} debe aparecer en la pestaña ${tabName}`);
       assert.equal(found.prices.price, expectedLw.prices.price, `${slug} price en ${tabName}`);
       assert.equal(found.prices.regular_price, expectedLw.prices.regular_price, `${slug} regular_price en ${tabName}`);

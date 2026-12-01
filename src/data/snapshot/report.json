@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T13:14:36.346Z",
-  "durationSeconds": 99.1,
+  "generatedAt": "2026-12-01T16:18:37.917Z",
+  "durationSeconds": 98.2,
   "totalHttpRequests": 475,
   "productsPublishable": 329,
   "omittedTotal": 35,
@@ -328,12 +328,5 @@
       "reason": "all_variations_out_of_stock_store_api_404"
     }
   ],
-  "staleOr404SlugsRemoved": [
-    {
-      "slug": "looe",
-      "id": 24363,
-      "name": "Looe",
-      "reason": "all_variations_out_of_stock_store_api_404"
-    }
-  ]
+  "staleOr404SlugsRemoved": []
 }
