@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-02T12:53:48.977Z",
-  "durationSeconds": 98,
+  "generatedAt": "2026-12-02T17:57:52.680Z",
+  "durationSeconds": 97.9,
   "totalHttpRequests": 476,
   "productsPublishable": 328,
   "omittedTotal": 35,
@@ -322,12 +322,5 @@
       "reason": "all_variations_out_of_stock_store_api_404"
     }
   ],
-  "staleOr404SlugsRemoved": [
-    {
-      "slug": "wessex",
-      "id": 26879,
-      "name": "Wessex",
-      "reason": "parent_out_of_stock"
-    }
-  ]
+  "staleOr404SlugsRemoved": []
 }
