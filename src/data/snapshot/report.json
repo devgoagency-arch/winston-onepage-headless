@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T17:00:39.591Z",
-  "durationSeconds": 111.4,
-  "totalHttpRequests": 480,
+  "generatedAt": "2026-12-02T12:53:48.977Z",
+  "durationSeconds": 98,
+  "totalHttpRequests": 476,
   "productsPublishable": 328,
   "omittedTotal": 35,
   "skipped404": [],
@@ -11,12 +11,6 @@
       "slug": "calzador",
       "id": 32535,
       "name": "Calzador",
-      "reason": "all_variations_out_of_stock_store_api_404"
-    },
-    {
-      "slug": "limpiador-en-seco",
-      "id": 32533,
-      "name": "Limpiador en seco",
       "reason": "all_variations_out_of_stock_store_api_404"
     },
     {
@@ -136,12 +130,6 @@
       "reason": "all_variations_out_of_stock_store_api_404"
     },
     {
-      "slug": "limpiador-en-seco",
-      "id": 32533,
-      "name": "Limpiador en seco",
-      "reason": "all_variations_out_of_stock_store_api_404"
-    },
-    {
       "slug": "warwick",
       "id": 31123,
       "name": "Warwick",
@@ -175,6 +163,12 @@
       "slug": "kit-animales",
       "id": 27061,
       "name": "Kit Animales",
+      "reason": "parent_out_of_stock"
+    },
+    {
+      "slug": "wessex",
+      "id": 26879,
+      "name": "Wessex",
       "reason": "parent_out_of_stock"
     },
     {
@@ -330,9 +324,10 @@
   ],
   "staleOr404SlugsRemoved": [
     {
-      "slug": "test",
-      "id": null,
-      "reason": "not_found_404"
+      "slug": "wessex",
+      "id": 26879,
+      "name": "Wessex",
+      "reason": "parent_out_of_stock"
     }
   ]
 }
