@@ -3,6 +3,8 @@ import Layout from "../../layouts/Layout.astro";
 import Header from "../../components/Header.astro";
 import Footer from "../../components/Footer.astro";
 import ProductDetail from "../../components/ProductDetail";
+import GiftCardDetail from "../../components/GiftCardDetail";
+import { isGiftCard } from "../../lib/giftCard";
 import {
     getSnapshotAllPublishedProducts,
     getSnapshotProductBySlug,
@@ -30,7 +32,7 @@ try {
     const baseProduct = getSnapshotProductBySlug(slug as string);
     product = baseProduct ? { ...baseProduct } : null;
 
-    if (product) {
+    if (product && !isGiftCard(product)) {
         // --- FETCH RELATED PRODUCTS & FBT (desde el pool en memoria del snapshot) ---
         let relatedProducts: any[] = [];
         let fbtProducts: any[] = [];
@@ -41,7 +43,7 @@ try {
             const clothingCats = [249, 951, 952, 251, 1022, 250];        
             const accessoryCats = [126, 172, 190];             
             
-            const rawProducts = getSnapshotProductsPool(60);
+            const rawProducts = getSnapshotProductsPool(60).filter((p: any) => !isGiftCard(p));
             
             if (rawProducts && rawProducts.length > 0) {
                 const allStoreProducts = rawProducts;
@@ -86,7 +88,7 @@ try {
 
         product.fbt_products = fbtProducts.filter(Boolean);
 
-    } else {
+    } else if (!product) {
         error = "Producto no encontrado en el catálogo";
     }
 } catch (e) {
@@ -121,10 +123,16 @@ const seoSuffix = isShoe
             ? 'Accesorios Cuero Hombre Colombia | Envío Gratis | Winston & Harry'
             : 'Hombre Colombia | Hecho a Mano | Envío Gratis | Winston & Harry';
 
-const seoFallbackTitle = `${product?.name} | ${seoSuffix}`;
-const seoFallbackDesc = productCleanDesc
-    ? `${productCleanDesc.slice(0, 130)}. Envío gratis a todo Colombia.`
-    : `${product?.name} en Winston & Harry. Diseño atemporal, garantía de por vida. Envío gratis a todo Colombia.`;
+const isGiftCardProduct = product ? isGiftCard(product) : false;
+
+const seoFallbackTitle = isGiftCardProduct
+    ? 'Bono de Regalo Digital | Winston & Harry'
+    : `${product?.name} | ${seoSuffix}`;
+const seoFallbackDesc = isGiftCardProduct
+    ? 'Regala la libertad de elegir con el bono de regalo digital de Winston & Harry. Válido por 1 año, saldo reutilizable y envío por correo.'
+    : productCleanDesc
+        ? `${productCleanDesc.slice(0, 130)}. Envío gratis a todo Colombia.`
+        : `${product?.name} en Winston & Harry. Diseño atemporal, garantía de por vida. Envío gratis a todo Colombia.`;
 
 // Cadena de prioridad: RankMath → Yoast → short/long description de WC → fallback genérico
 const seoData = {
@@ -278,7 +286,11 @@ const schemaData = (product && schemaPrice > 0 && !isNaN(schemaPrice))
     <main class="product-page-container">
         {
             product ? (
-                <ProductDetail client:load initialProduct={clientProduct} />
+                isGiftCardProduct ? (
+                    <GiftCardDetail client:load initialProduct={clientProduct} />
+                ) : (
+                    <ProductDetail client:load initialProduct={clientProduct} />
+                )
             ) : (
                 <div class="container error-msg">
                     <h1>{error}</h1>

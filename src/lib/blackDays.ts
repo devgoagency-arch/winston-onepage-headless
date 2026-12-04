@@ -1,3 +1,5 @@
+import { isGiftCard } from './giftCard.ts';
+
 // America/Bogota no cambia de UTC-5. El fin incluye todo el último segundo.
 export const BLACK_DAYS_START = '2026-11-23T00:00:00-05:00';
 export const BLACK_DAYS_END = '2026-11-30T23:59:59-05:00';
@@ -40,8 +42,9 @@ export function getArmaTuBlackHint(n: number): string {
     ][Math.min(4, Math.max(0, Math.floor(n)))];
 }
 
-// Productos sin descuento propio (los zapatos con banda y el suéter Escalera quedan fuera).
+// Productos sin descuento propio (los zapatos con banda, el suéter Escalera y los bonos de regalo quedan fuera).
 export function isArmaTuBlackEligible(item: BlackUnit): boolean {
+    if (isGiftCard(item)) return false;
     return !item.on_sale
         && !(item.regular_price !== undefined && item.price < item.regular_price)
         && !isSweaterEscalera(item) && !item.tags?.some(tag => tag.id === 937)
@@ -55,6 +58,7 @@ export function isArmaLowPriority(p: { slug?: string; name?: string }): boolean 
 }
 
 export function isArmaCatalogProduct(p: { slug?: string; name?: string; on_sale?: boolean; prices?: { price?: string; regular_price?: string } }): boolean {
+    if (isGiftCard(p)) return false;
     const price = Number(p.prices?.price || 0), regular = Number(p.prices?.regular_price || 0);
     return !p.on_sale && !(regular > price && price > 0)
         && !`${p.slug || ''} ${p.name || ''}`.toLowerCase().includes('escalera');

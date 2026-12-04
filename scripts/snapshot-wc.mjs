@@ -22,6 +22,7 @@ import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import pLimit from 'p-limit';
 import { mapV3ProductToSnapshot, parseVariationImageIds } from '../src/lib/wcMapper.mjs';
+import { GIFT_CARD_PRODUCT_ID } from '../src/lib/giftCard.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -426,6 +427,25 @@ async function fetchProductsSnapshot(prevProducts) {
       }
     } catch {
       // Opcional
+    }
+  }
+
+  // Incluir Bono de Regalo (#27884) aunque esté oculto del catálogo (catalog_visibility=hidden), solo si status=publish
+  if (!rawProducts.some((p) => Number(p.id) === GIFT_CARD_PRODUCT_ID)) {
+    try {
+      const { data, status } = await fetchJsonGet(buildWcUrl(`products/${GIFT_CARD_PRODUCT_ID}`), {
+        allow404: true,
+      });
+      if (status !== 404 && data && Number(data.id) === GIFT_CARD_PRODUCT_ID && data.status === 'publish') {
+        rawProducts.push(data);
+        console.log(
+          `[snapshot]    + Producto Bono de Regalo (#${GIFT_CARD_PRODUCT_ID}, "${data.slug}") incluido.`
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `[snapshot]    Aviso: no se pudo consultar Bono de Regalo #${GIFT_CARD_PRODUCT_ID}: ${err.message}`
+      );
     }
   }
 

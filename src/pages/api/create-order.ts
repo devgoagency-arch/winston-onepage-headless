@@ -1,6 +1,12 @@
 export const prerender = false;
 import type { APIRoute } from 'astro';
 import { wcFetch, PUBLIC_WP_URL } from '../../lib/woocommerce';
+import {
+    GIFT_CARD_CUSTOM_VARIATION_ID,
+    GIFT_CARD_PRODUCT_ID,
+    isGiftCardCouponCode,
+    validateCustomGiftCardAmount,
+} from '../../lib/giftCard';
 
 // ── Addi Direct API Helpers ─────────────────────────────────────────────────
 async function getAddiToken(): Promise<string> {
@@ -238,6 +244,58 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             }
         }
 
+        if (!Array.isArray(body.items) || body.items.length === 0) {
+            return new Response(
+                JSON.stringify({ error: 'Carrito vacío', details: 'Debes incluir al menos un producto en el pedido.' }),
+                { status: 400 }
+            );
+        }
+
+        // Validación en servidor de líneas de bono de regalo (monto libre) ANTES de llamar a WooCommerce
+        for (const item of body.items) {
+            const resolvedId = Number(item.variation_id ? item.variation_id : item.product_id);
+            const hasWhbrAmount = item.whbr_amount !== undefined && item.whbr_amount !== null && item.whbr_amount !== '';
+
+            if (resolvedId === GIFT_CARD_CUSTOM_VARIATION_ID || hasWhbrAmount) {
+                if (resolvedId !== GIFT_CARD_CUSTOM_VARIATION_ID) {
+                    return new Response(
+                        JSON.stringify({
+                            error: 'Monto libre no permitido en esta variación',
+                            details: 'El monto libre solo aplica para el bono de regalo de monto personalizado.',
+                        }),
+                        { status: 400 }
+                    );
+                }
+                const check = validateCustomGiftCardAmount(item.whbr_amount);
+                if (!check.valid) {
+                    return new Response(
+                        JSON.stringify({
+                            error: 'Monto de bono inválido',
+                            details: check.error,
+                        }),
+                        { status: 400 }
+                    );
+                }
+            }
+        }
+
+        // Impedir comprar un bono de regalo con un código de bono WH-BONO
+        if (
+            isGiftCardCouponCode(body.coupon_code) &&
+            body.items.some((item: any) =>
+                Number(item.product_id) === GIFT_CARD_PRODUCT_ID ||
+                Number(item.variation_id) === GIFT_CARD_CUSTOM_VARIATION_ID
+            )
+        ) {
+            return new Response(
+                JSON.stringify({
+                    error: 'Bono no aplicable',
+                    details: 'No puedes usar un bono de regalo para comprar otro bono de regalo.',
+                }),
+                { status: 400 }
+            );
+        }
+
         let validatedUtms: { key: string; value: string }[] = [];
         if (body.utm_data && typeof body.utm_data === 'object') {
             const allowedKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'fbclid'];
@@ -281,8 +339,21 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         cartToken = clearRes.headers.get('Cart-Token') || cartToken;
 
         // 3. Agregar los ítems al carrito (Store API usa el body tal cual lo manda CheckoutPage)
+        let lastCartData: any = null;
         for (const item of body.items) {
-            const itemId = item.variation_id ? item.variation_id : item.product_id;
+            const itemId = Number(item.variation_id ? item.variation_id : item.product_id);
+            const isCustomGiftCard = itemId === GIFT_CARD_CUSTOM_VARIATION_ID;
+            const addItemPayload = isCustomGiftCard
+                ? {
+                    id: GIFT_CARD_CUSTOM_VARIATION_ID,
+                    quantity: 1,
+                    whbr_amount: Math.round(Number(item.whbr_amount)),
+                }
+                : {
+                    id: itemId,
+                    quantity: item.quantity,
+                };
+
             const addItemRes = await fetch(`${WC_URL}/wp-json/wc/store/v1/cart/add-item`, {
                 method: 'POST',
                 headers: {
@@ -291,10 +362,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
                     'Nonce': nonce,
                     ...forwardHeaders
                 },
-                body: JSON.stringify({
-                    id: itemId,
-                    quantity: item.quantity
-                })
+                body: JSON.stringify(addItemPayload)
             });
             cartToken = addItemRes.headers.get('Cart-Token') || cartToken;
 
@@ -306,6 +374,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
                     { status: 400 }
                 );
             }
+            lastCartData = await addItemRes.json().catch(() => lastCartData);
         }
 
         // NOTA: El descuento 2x1 de Suéter Tejido Escalera ya NO se calcula aquí.
@@ -323,18 +392,42 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
                 cartToken = applyCouponRes.headers.get('Cart-Token') || cartToken;
                 if (!applyCouponRes.ok) {
                     const couponErr = await applyCouponRes.json().catch(() => ({}));
+                    if (isGiftCardCouponCode(body.coupon_code)) {
+                        return new Response(
+                            JSON.stringify({
+                                error: 'Bono no válido',
+                                details: couponErr.message || 'No se pudo aplicar el bono de regalo en el pedido.',
+                            }),
+                            { status: 400 }
+                        );
+                    }
                     console.warn('[API Store Checkout] No se pudo aplicar el cupón manual:', couponErr.message || 'Error desconocido');
                 } else {
+                    lastCartData = await applyCouponRes.json().catch(() => lastCartData);
                     console.log('[API Store Checkout] Cupón manual aplicado en WooCommerce:', body.coupon_code);
                 }
             }
         } catch (err: any) {
+            if (isGiftCardCouponCode(body.coupon_code)) {
+                return new Response(
+                    JSON.stringify({ error: 'Error aplicando bono de regalo', details: err.message }),
+                    { status: 502 }
+                );
+            }
             console.error('[API Store Checkout] Error aplicando cupón manual:', err.message);
         }
         // ─────────────────────────────────────────────────────────────────────────────
 
+        const storeCartTotalRaw = lastCartData?.totals?.total_price;
+        const isZeroTotalOrder =
+            (storeCartTotalRaw !== undefined && Number(storeCartTotalRaw) === 0) ||
+            (body.is_zero_total === true && !body.payment_method);
 
-        const paymentMethodId = body.payment_method === 'addi' ? 'addi' : 'woo-mercado-pago-basic';
+        const paymentMethodId = isZeroTotalOrder
+            ? undefined
+            : body.payment_method === 'addi'
+                ? 'addi'
+                : 'woo-mercado-pago-basic';
         
         const validState = getValidStateCode(body.state);
         if (!validState) {
@@ -389,7 +482,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
                 "addi/cedula-id": body.document_id
             },
             customer_note: body.order_notes || '',
-            payment_method: paymentMethodId,
+            ...(paymentMethodId ? { payment_method: paymentMethodId } : {}),
             meta_data: [
                 ...validatedUtms,
                 { key: 'billing_cedula', value: body.document_id },
@@ -402,7 +495,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             ]
         };
 
-        console.log('[API Store Checkout] Procesando pago con:', paymentMethodId);
+        console.log('[API Store Checkout] Procesando pago con:', paymentMethodId || 'sin pago ($0)');
         console.log('[DEBUG CITY]', JSON.stringify({
           city: body.city,
           meta_data: checkoutPayload.meta_data
@@ -467,7 +560,11 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         console.log('[DEBUG payment_result]', JSON.stringify(checkoutData.payment_result));
         let finalPaymentUrl = '';
 
-        if (body.payment_method === 'addi') {
+        if (isZeroTotalOrder || parseFloat(fullOrderData?.total ?? '1') === 0) {
+            // Pedido de total $0: ir directo a /gracias sin pasar por Mercado Pago ni Addi
+            const keyParam = orderKey ? `&key=${encodeURIComponent(orderKey)}` : '';
+            finalPaymentUrl = `/gracias?order_id=${checkoutData.order_id}${keyParam}`;
+        } else if (body.payment_method === 'addi') {
             // ── Addi: llamamos la API directamente para obtener la URL de pago ──
             try {
                 const addiToken = await getAddiToken();

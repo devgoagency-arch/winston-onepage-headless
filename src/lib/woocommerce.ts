@@ -5,6 +5,7 @@
 
 import dns from 'node:dns';
 import pLimit from 'p-limit';
+import { isGiftCard } from './giftCard';
 
 const wcLimit = pLimit(3); // Limitamos a 3 peticiones concurrentes a WordPress para no tumbar la DB de Hostinger
 
@@ -1794,7 +1795,7 @@ export async function searchProducts(query: string, perPage = 20, _expanded = fa
                     if (res.ok) page = await res.json();
                 }
                 if (Array.isArray(page) && page.length > 0) {
-                    newCache.push(...page);
+                    newCache.push(...page.filter((p: any) => !isGiftCard(p)));
                 }
             } catch (e) {
                 console.warn("[searchProducts] Error fetching tienda-all.json:", e);
