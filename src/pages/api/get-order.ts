@@ -1,6 +1,7 @@
 // src/pages/api/get-order.ts
 export const prerender = false;
 import type { APIRoute } from 'astro';
+import { isPaidOrderStatus, markCartRecovered } from '../../lib/abandonedCartRecovery';
 
 const WC_URL = import.meta.env.WC_URL || 'https://tienda.winstonandharrystore.com';
 const WC_KEY = import.meta.env.WC_CONSUMER_KEY;
@@ -39,6 +40,14 @@ export const GET: APIRoute = async ({ url, request }) => {
 
         if (!wcOrder?.order_key || wcOrder.order_key !== orderKey) {
             return notFound();
+        }
+
+        if (isPaidOrderStatus(wcOrder.status) && wcOrder.billing?.email) {
+            try {
+                await markCartRecovered(wcOrder.billing.email);
+            } catch {
+                // Best-effort: nunca afectar la respuesta de /api/get-order
+            }
         }
 
         // Obtener IDs de productos que no trajeron imagen en la orden

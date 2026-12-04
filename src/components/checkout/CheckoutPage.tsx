@@ -642,23 +642,10 @@ export default function CheckoutPage() {
                 email: form.email,
             }));
 
-            // Clear abandoned cart flag in HubSpot (fire-and-forget)
             if (abandonedDebounceRef.current) {
                 clearTimeout(abandonedDebounceRef.current);
                 abandonedDebounceRef.current = null;
             }
-            fetch('/api/abandoned-cart', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'clear',
-                    email: form.email.trim(),
-                    items: [],
-                }),
-                keepalive: true,
-            }).catch((err) => {
-                console.warn('[AbandonedCart] HubSpot clear failed:', err);
-            });
 
             (window as any).dataLayer = (window as any).dataLayer || [];
             (window as any).dataLayer.push({ ecommerce: null });
