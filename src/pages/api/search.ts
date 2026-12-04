@@ -1,6 +1,7 @@
 export const prerender = false;
 import type { APIRoute } from 'astro';
 import { PUBLIC_WP_URL, wcFetch } from '../../lib/woocommerce';
+import { isGiftCard } from '../../lib/giftCard';
 
 /** Timeout helper: rejects after ms miliseconds */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -132,6 +133,7 @@ export const GET: APIRoute = async ({ url }) => {
         products.sort((a, b) => (b.id || 0) - (a.id || 0));
 
         const normalized = products
+            .filter((p: any) => !isGiftCard(p))
             .slice(0, 12) // Mostrar un máximo de 12 resultados al usuario
             .map(p => normalizeProduct(p, p._source === 'store'))
             .filter((p: any) => p.id && p.name);
@@ -185,6 +187,7 @@ function normalizeProduct(p: any, isStoreApi: boolean): any {
 
 function normalizeProducts(products: any[], isStoreApi: boolean): any[] {
     return products
+        .filter((p: any) => !isGiftCard(p))
         .map(p => normalizeProduct(p, isStoreApi))
         .filter((p: any) => p.id && p.name);
 }

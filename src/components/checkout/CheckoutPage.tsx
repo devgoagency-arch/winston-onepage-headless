@@ -1,7 +1,8 @@
 import ArmaTuBlackProgress, { ArmaTuBlackGroupHeading, ArmaTuBlackLineBadge, ArmaTuBlackLinePrice, sortForArmaTuBlack, useArmaTuBlack } from '../ArmaTuBlackProgress';
 import { useStore } from '@nanostores/react';
 import { Fragment, useState, useMemo, useEffect, useRef } from 'react';
-import { cartItems, clearCart, isCartOpen, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, type CartItem } from '../../store/cart';
+import { cartItems, clearCart, isCartOpen, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../../store/cart';
+import { formatCop, isGiftCard, isGiftCardCouponCode } from '../../lib/giftCard';
 import { userSession } from '../../store/user';
 import colombiaCities from '../../lib/colombiaCities.json';
 import { trackMetaEvent } from '../../utils/metaPixel';
@@ -159,7 +160,7 @@ export default function CheckoutPage() {
     const [serverError, setServerError] = useState('');
     const [showCoupon, setShowCoupon] = useState(false);
     const [couponCode, setCouponCode] = useState('');
-    const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; free_shipping?: boolean } | null>(null);
+    const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; free_shipping?: boolean; is_gift_card_coupon?: boolean } | null>(null);
     const [couponError, setCouponError] = useState('');
     const [couponLoading, setCouponLoading] = useState(false);
 
@@ -253,6 +254,9 @@ export default function CheckoutPage() {
                     slug: '',
                 }));
             }
+
+            // Excluir bonos de regalo de restauración en v1
+            restoredItems = restoredItems.filter((item) => !isGiftCard(item));
 
             clearCart();
             for (const item of restoredItems) {
@@ -380,13 +384,21 @@ export default function CheckoutPage() {
     const armaTuBlackDiscount = black.active ? black.discount : 0;
     const totalDiscount = discount + sweater2x1Discount + armaTuBlackDiscount;
 
+    const giftCardOnly = useMemo(() => isGiftCardOnlyCart(items), [items]);
+    const hasGiftCard = useMemo(() => items.some((i) => isGiftCard(i)), [items]);
+    const nonGiftCardSubtotal = useMemo(
+        () => items.reduce((s, i) => (isGiftCard(i) ? s : s + i.price * i.quantity), 0),
+        [items]
+    );
+
     const couponDiscount = appliedCoupon ? appliedCoupon.discount : 0;
     const FREE_SHIPPING_THRESHOLD = shippingSettings.free_shipping_threshold;
     const SHIPPING_COST = shippingSettings.flat_rate;
     const discountedSubtotal = Math.max(0, subtotal - totalDiscount - couponDiscount);
     const hasFreeShippingCoupon = appliedCoupon?.free_shipping === true;
-    const shippingCost = (discountedSubtotal >= FREE_SHIPPING_THRESHOLD || hasFreeShippingCoupon) ? 0 : SHIPPING_COST;
+    const shippingCost = (giftCardOnly || discountedSubtotal >= FREE_SHIPPING_THRESHOLD || hasFreeShippingCoupon) ? 0 : SHIPPING_COST;
     const total = discountedSubtotal + shippingCost;
+    const isZeroTotal = total <= 0;
 
     const fmt = (n: number) => '$' + new Intl.NumberFormat('es-CO').format(n);
 
@@ -404,9 +416,11 @@ export default function CheckoutPage() {
         if (step === 'processing') return;
         const cleanEmail = form.email.trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return;
-        if (!items || items.length === 0) return;
+        // Excluir bonos de regalo de captura de carritos abandonados en v1
+        const capturableItems = (items || []).filter((i) => !isGiftCard(i));
+        if (capturableItems.length === 0) return;
 
-        const itemsSig = items
+        const itemsSig = capturableItems
             .map((i) => `${i.id}:${i.quantity}`)
             .sort()
             .join(',');
@@ -424,7 +438,7 @@ export default function CheckoutPage() {
                 firstname: form.first_name.trim() || undefined,
                 lastname: form.last_name.trim() || undefined,
                 phone: form.phone.trim() || undefined,
-                items,
+                items: capturableItems,
             }),
             keepalive,
         })
@@ -506,7 +520,16 @@ export default function CheckoutPage() {
     };
 
     const applyCoupon = async () => {
-        if (!couponCode.trim()) return;
+        const trimmedCode = couponCode.trim();
+        if (!trimmedCode) return;
+
+        // Impedir usar un bono WH-BONO para comprar otro bono de regalo
+        if (isGiftCardCouponCode(trimmedCode) && hasGiftCard) {
+            setCouponError('No puedes usar un bono de regalo para comprar otro bono de regalo.');
+            setAppliedCoupon(null);
+            return;
+        }
+
         setCouponLoading(true);
         setCouponError('');
         try {
@@ -515,7 +538,12 @@ export default function CheckoutPage() {
             const res = await fetch('/api/apply-coupon', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: couponCode.trim().toLowerCase(), subtotal }),
+                body: JSON.stringify({
+                    code: trimmedCode.toLowerCase(),
+                    subtotal,
+                    has_gift_card: hasGiftCard,
+                    non_gift_card_subtotal: nonGiftCardSubtotal,
+                }),
                 signal: controller.signal,
             });
             clearTimeout(timeout);
@@ -527,7 +555,8 @@ export default function CheckoutPage() {
                 setAppliedCoupon({ 
                     code: data.code, 
                     discount: data.discount,
-                    free_shipping: data.free_shipping
+                    free_shipping: data.free_shipping,
+                    is_gift_card_coupon: Boolean(data.is_gift_card_coupon),
                 });
                 setCouponError('');
                 setCouponCode('');
@@ -602,16 +631,23 @@ export default function CheckoutPage() {
                 }
             } catch (_) { /* ignore corrupt storage */ }
 
+            const { payment_method: selectedPaymentMethod, ...payloadFormWithoutPayment } = payloadForm;
+
             const payload = {
-                ...payloadForm,
+                ...payloadFormWithoutPayment,
+                ...(!isZeroTotal ? { payment_method: selectedPaymentMethod } : { is_zero_total: true }),
                 shipping_cost: shippingCost,
                 coupon_code: appliedCoupon?.code || null,
                 ...(utm_data ? { utm_data } : {}),
                 items: items.map(item => {
+                    const baseProductId = item.product_id || Number(String(item.key).split('-')[0]);
+                    const variationId = item.id !== baseProductId ? item.id : 0;
+                    const isCustomGiftCard = Boolean(item.is_gift_card && item.whbr_amount !== undefined);
                     return {
-                        product_id: item.product_id || Number(String(item.key).split('-')[0]), // Fallback for old carts
-                        variation_id: item.id !== item.product_id ? item.id : 0,
-                        quantity: item.quantity,
+                        product_id: baseProductId,
+                        variation_id: variationId,
+                        quantity: isCustomGiftCard ? 1 : item.quantity,
+                        ...(isCustomGiftCard ? { whbr_amount: Math.round(Number(item.whbr_amount)) } : {}),
                     };
                 }),
             };
@@ -654,7 +690,7 @@ export default function CheckoutPage() {
                 ecommerce: {
                     currency: 'COP',
                     value: total,
-                    payment_type: form.payment_method,
+                    payment_type: isZeroTotal ? 'bono' : form.payment_method,
                     items: ecommerceItems
                 }
             });
@@ -728,7 +764,11 @@ export default function CheckoutPage() {
                 )}
                 {appliedCoupon && (
                     <div style={{ background: '#eaf5ee', border: '1px solid #b6dfca', borderRadius: '6px', padding: '10px 16px', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.9rem', color: '#155338' }}>
-                        <span>✅ Cupón <strong>{appliedCoupon.code}</strong> aplicado — Descuento: {fmt(appliedCoupon.discount)}</span>
+                        <span>
+                            {appliedCoupon.is_gift_card_coupon
+                                ? <>✅ Bono <strong>{appliedCoupon.code}</strong> aplicado — Saldo aplicado: {fmt(appliedCoupon.discount)}</>
+                                : <>✅ Cupón <strong>{appliedCoupon.code}</strong> aplicado — Descuento: {fmt(appliedCoupon.discount)}</>}
+                        </span>
                         <button type="button" onClick={() => { setAppliedCoupon(null); setCouponCode(''); }} style={{ background: 'none', border: 'none', color: '#d9534f', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
                     </div>
                 )}
@@ -916,6 +956,16 @@ export default function CheckoutPage() {
                             {/* 5. PASO 3 (Cierre y Pago) */}
                             {step === 3 && (
                                 <section className="checkout-section">
+                                    {isZeroTotal ? (
+                                        <div style={{ backgroundColor: '#f0f7f3', border: '1px solid #c3e0d0', borderRadius: '6px', padding: '20px', color: '#155338' }}>
+                                            <h3 style={{ margin: '0 0 8px 0', fontSize: '1rem', fontFamily: 'var(--font-titles, sans-serif)', letterSpacing: '1px' }}>
+                                                PEDIDO CUBIERTO EN SU TOTALIDAD
+                                            </h3>
+                                            <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.5, color: '#2b4c3d' }}>
+                                                El saldo aplicado cubre el valor total de tu pedido ($0 por pagar). No necesitas seleccionar un medio de pago.
+                                            </p>
+                                        </div>
+                                    ) : (
                                     <div className="payment-methods-accordion">
                                         {/* MERCADO PAGO */}
                                         <div className={`payment-method-box ${form.payment_method === 'mercadopago' ? 'active' : ''}`}>
@@ -1008,6 +1058,7 @@ export default function CheckoutPage() {
                                             )}
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* EL BOTÓN DE PAGO AL FINAL DEL PASO 3 */}
                                     <button 
@@ -1016,7 +1067,11 @@ export default function CheckoutPage() {
                                         disabled={submitting}
                                         style={{ marginTop: '30px' }}
                                     >
-                                        {form.payment_method === 'mercadopago' ? 'PAGAR CON MERCADO PAGO' : 'FINALIZAR CON ADDI'}
+                                        {isZeroTotal
+                                            ? 'CONFIRMAR PEDIDO'
+                                            : form.payment_method === 'mercadopago'
+                                                ? 'PAGAR CON MERCADO PAGO'
+                                                : 'FINALIZAR CON ADDI'}
                                     </button>
 
                                     {serverError && (
@@ -1055,14 +1110,17 @@ export default function CheckoutPage() {
 
                             {/* Listado Visual de Productos */}
                             <div className="checkout-summary-items">
-                                {sortForArmaTuBlack(items, black.byItem, black.active).map(({ item, index: idx, heading }) => (
-                                    <Fragment key={`${item.id}-${idx}`}>
+                                {sortForArmaTuBlack(items, black.byItem, black.active).map(({ item, index: idx, heading }) => {
+                                    const isGC = isGiftCard(item);
+                                    const displayName = isGC ? `Bono de regalo · ${formatCop(item.price)}` : item.name;
+                                    return (
+                                    <Fragment key={`${item.key || item.id}-${idx}`}>
                                     {heading && <ArmaTuBlackGroupHeading group={heading} />}
                                     <div className="checkout-summary-item">
                                         <div className="checkout-item-image">
                                             {item.image ? (
                                                 <a href={`/productos/${item.slug}`} style={{ display: 'block', width: '100%', height: '100%' }}>
-                                                    <img src={item.image} alt={item.name} />
+                                                    <img src={item.image} alt={displayName} />
                                                 </a>
                                             ) : (
                                                 <div className="checkout-item-placeholder" />
@@ -1072,14 +1130,20 @@ export default function CheckoutPage() {
                                         <div className="checkout-item-details">
                                             <span className="checkout-item-name">
                                                 <a href={`/productos/${item.slug}`} style={{ color: 'inherit', textDecoration: 'none' }}>
-                                                    {item.name}
+                                                    {displayName}
                                                 </a>
                                             </span>
-                                            {item.color && (
-                                                <span className="checkout-item-attr">Color: {item.color}</span>
-                                            )}
-                                            {item.size && (
-                                                <span className="checkout-item-attr">Talla: {item.size}</span>
+                                            {isGC ? (
+                                                <span className="checkout-item-attr">Envío digital por correo</span>
+                                            ) : (
+                                                <>
+                                                    {item.color && (
+                                                        <span className="checkout-item-attr">Color: {item.color}</span>
+                                                    )}
+                                                    {item.size && (
+                                                        <span className="checkout-item-attr">Talla: {item.size}</span>
+                                                    )}
+                                                </>
                                             )}
                                             {black.active && black.byItem[idx]?.eligible && <ArmaTuBlackLineBadge pcts={black.byItem[idx].pcts} />}
                                         </div>
@@ -1090,7 +1154,8 @@ export default function CheckoutPage() {
                                         </div>
                                     </div>
                                     </Fragment>
-                                ))}
+                                    );
+                                })}
                             </div>
 
                             {/* Totales Arriba */}
@@ -1118,10 +1183,16 @@ export default function CheckoutPage() {
                                         <span>-{fmt(sweater2x1Discount)}</span>
                                     </div>
                                 )}
+                                {appliedCoupon && couponDiscount > 0 && (
+                                    <div className="summary-row" style={{ color: '#155338' }}>
+                                        <span>{appliedCoupon.is_gift_card_coupon ? `Bono (${appliedCoupon.code})` : `Cupón (${appliedCoupon.code})`}</span>
+                                        <span>-{fmt(couponDiscount)}</span>
+                                    </div>
+                                )}
                                 <div className="summary-row">
                                     <span>ENVÍO</span>
                                     {shippingCost === 0 ? (
-                                        <span className="free-shipping">ENVÍO GRATUITO</span>
+                                        <span className="free-shipping">{giftCardOnly ? '$0 (Envío digital)' : 'ENVÍO GRATUITO'}</span>
                                     ) : (
                                         <span className="cost-shipping">{fmt(shippingCost)}</span>
                                     )}
@@ -1177,7 +1248,9 @@ export default function CheckoutPage() {
                   </div>
                   <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#111', marginBottom: '8px' }}>Procesando tu compra...</h3>
                   <p style={{ color: '#6b7280', fontSize: '14px', marginBottom: '24px', lineHeight: '1.6' }}>
-                    Por favor no cierres esta ventana. Estamos preparando tu conexión segura con <strong style={{ color: '#000' }}>{form.payment_method === 'addi' ? 'Addi' : 'Mercado Pago'}</strong>.
+                    {isZeroTotal
+                      ? <>Por favor no cierres esta ventana. Estamos confirmando tu pedido.</>
+                      : <>Por favor no cierres esta ventana. Estamos preparando tu conexión segura con <strong style={{ color: '#000' }}>{form.payment_method === 'addi' ? 'Addi' : 'Mercado Pago'}</strong>.</>}
                   </p>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '12px', fontWeight: 'bold', color: '#15803d', backgroundColor: '#f0fdf4', padding: '10px 16px', borderRadius: '8px', width: '100%' }}>
                     <svg style={{ width: '16px', height: '16px' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">

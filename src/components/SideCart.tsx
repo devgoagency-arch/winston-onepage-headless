@@ -2,6 +2,7 @@ import ArmaTuBlackProgress, { ArmaTuBlackGroupHeading, ArmaTuBlackLineBadge, Arm
 import { useStore } from '@nanostores/react';
 import PriceWas from './PriceWas';
 import { cartItems, isCartOpen, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, type CartItem } from '../store/cart';
+import { formatCop, isGiftCard } from '../lib/giftCard';
 import { Fragment, useEffect, useState, useMemo } from 'react';
 import { redirectToCheckout } from '../utils/checkout';
 
@@ -105,12 +106,13 @@ export default function SideCart() {
                         sortForArmaTuBlack(items, black.byItem, black.active).map(({ item, index, heading }) => {
                             const line = black.active ? black.byItem[index] : undefined;
                             const lineDiscount = line?.discount ?? 0;
-                            const colorAttr = item.attributes?.find(a => {
+                            const isGC = isGiftCard(item);
+                            const colorAttr = isGC ? undefined : item.attributes?.find(a => {
                                 const name = String(a.name || '').toLowerCase();
                                 const id = String(a.id || '').toLowerCase();
                                 return name.includes('color') || id.includes('color') || name.includes('selecciona-el-color');
                             });
-                            const sizeAttr = item.attributes?.find(a => {
+                            const sizeAttr = isGC ? undefined : item.attributes?.find(a => {
                                 const name = String(a.name || '').toLowerCase();
                                 const id = String(a.id || '').toLowerCase();
                                 return name.includes('talla') || id.includes('talla') ||
@@ -121,6 +123,7 @@ export default function SideCart() {
                             });
 
                             const itemSlug = item.slug || item.name?.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+                            const displayName = isGC ? `Bono de regalo · ${formatCop(item.price)}` : item.name;
                             return (
                                 <Fragment key={item.key}>
                                 {heading && <ArmaTuBlackGroupHeading group={heading} />}
@@ -129,12 +132,12 @@ export default function SideCart() {
                                         {itemSlug ? (
                                             <img
                                                 src={item.image}
-                                                alt={item.name}
+                                                alt={displayName}
                                                 style={{ cursor: 'pointer' }}
                                                 onClick={(e) => { e.stopPropagation(); isCartOpen.set(false); window.location.href = `/productos/${itemSlug}`; }}
                                             />
                                         ) : (
-                                            <img src={item.image} alt={item.name} />
+                                            <img src={item.image} alt={displayName} />
                                         )}
                                     </div>
                                     <div className="item-details">
@@ -145,70 +148,88 @@ export default function SideCart() {
                                                         onClick={(e) => { e.stopPropagation(); isCartOpen.set(false); window.location.href = `/productos/${itemSlug}`; }}
                                                         style={{ color: 'inherit', textDecoration: 'none', cursor: 'pointer' }}
                                                     >
-                                                        {item.name}
+                                                        {displayName}
                                                     </span>
                                                 ) : (
-                                                    item.name
+                                                    displayName
                                                 )}
                                             </h3>
-                                            <button className="item-remove-x" onClick={() => removeFromCart(item.key)}>
+                                            <button className="item-remove-x" onClick={() => removeFromCart(item.key)} aria-label="Eliminar del carrito">
                                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                                                     <path d="M18 6L6 18M6 6l12 12" />
                                                 </svg>
                                             </button>
                                         </div>
 
-                                        <div className="item-variants-selectors">
-                                            <div className="selector-field">
-                                                <label>Selecciona el Color:</label>
-                                                {colorAttr ? (
-                                                    <select
-                                                        value={item.color || ''}
-                                                        onChange={(e) => updateCartItemVariation(item.key, e.target.value, item.size)}
-                                                        className="minimal-select"
-                                                    >
-                                                        <option value="" disabled>Elegir</option>
-                                                        {(colorAttr.terms || colorAttr.options || []).map((term: any) => {
-                                                            const val = typeof term === 'string' ? term : (term.slug || term.name);
-                                                            const lab = typeof term === 'string' ? term : term.name;
-                                                            return <option key={val} value={val}>{lab}</option>;
-                                                        })}
-                                                    </select>
-                                                ) : (
-                                                    <span className="v-value">{item.color || 'N/A'}</span>
-                                                )}
+                                        {isGC ? (
+                                            <div className="item-variants-selectors">
+                                                <div className="selector-field">
+                                                    <span className="v-value">Envío digital por correo · Válido 1 año</span>
+                                                </div>
                                             </div>
+                                        ) : (
+                                            <div className="item-variants-selectors">
+                                                <div className="selector-field">
+                                                    <label>Selecciona el Color:</label>
+                                                    {colorAttr ? (
+                                                        <select
+                                                            value={item.color || ''}
+                                                            onChange={(e) => updateCartItemVariation(item.key, e.target.value, item.size)}
+                                                            className="minimal-select"
+                                                        >
+                                                            <option value="" disabled>Elegir</option>
+                                                            {(colorAttr.terms || colorAttr.options || []).map((term: any) => {
+                                                                const val = typeof term === 'string' ? term : (term.slug || term.name);
+                                                                const lab = typeof term === 'string' ? term : term.name;
+                                                                return <option key={val} value={val}>{lab}</option>;
+                                                            })}
+                                                        </select>
+                                                    ) : (
+                                                        <span className="v-value">{item.color || 'N/A'}</span>
+                                                    )}
+                                                </div>
 
-                                            <div className="selector-field">
-                                                <label>Selecciona una Talla:</label>
-                                                {sizeAttr ? (
-                                                    <select
-                                                        value={item.size || ''}
-                                                        onChange={(e) => updateCartItemVariation(item.key, item.color, e.target.value)}
-                                                        className="minimal-select"
-                                                    >
-                                                        <option value="" disabled>Elegir</option>
-                                                        {(sizeAttr.terms || sizeAttr.options || []).map((term: any) => {
-                                                            const val = typeof term === 'string' ? term : (term.slug || term.name);
-                                                            const lab = typeof term === 'string' ? term : term.name;
-                                                            return <option key={val} value={val}>{lab}</option>;
-                                                        })}
-                                                    </select>
-                                                ) : (
-                                                    <span className="v-value">{item.size || 'N/A'}</span>
-                                                )}
+                                                <div className="selector-field">
+                                                    <label>Selecciona una Talla:</label>
+                                                    {sizeAttr ? (
+                                                        <select
+                                                            value={item.size || ''}
+                                                            onChange={(e) => updateCartItemVariation(item.key, item.color, e.target.value)}
+                                                            className="minimal-select"
+                                                        >
+                                                            <option value="" disabled>Elegir</option>
+                                                            {(sizeAttr.terms || sizeAttr.options || []).map((term: any) => {
+                                                                const val = typeof term === 'string' ? term : (term.slug || term.name);
+                                                                const lab = typeof term === 'string' ? term : term.name;
+                                                                return <option key={val} value={val}>{lab}</option>;
+                                                            })}
+                                                        </select>
+                                                    ) : (
+                                                        <span className="v-value">{item.size || 'N/A'}</span>
+                                                    )}
+                                                </div>
                                             </div>
-                                        </div>
+                                        )}
 
                                         <div className="item-price-qty-row">
-                                            <div className="qty-selector">
-                                                <button onClick={() => updateQuantity(item.key, item.quantity - 1)}>−</button>
-                                                <span className="qty-number">{item.quantity}</span>
-                                                <button onClick={() => updateQuantity(item.key, item.quantity + 1)}>+</button>
-                                            </div>
+                                            {isGC ? (
+                                                <span className="v-value" style={{ fontSize: '0.8rem' }}>Cant. {item.quantity}</span>
+                                            ) : (
+                                                <div className="qty-selector">
+                                                    <button onClick={() => updateQuantity(item.key, item.quantity - 1)}>−</button>
+                                                    <span className="qty-number">{item.quantity}</span>
+                                                    <button onClick={() => updateQuantity(item.key, item.quantity + 1)}>+</button>
+                                                </div>
+                                            )}
                                             <div className="item-price-calc">
-                                                × <PriceWas price={item.price} regular={item.regular_price} /><span>${new Intl.NumberFormat('es-CO').format(item.price)}</span>
-                                                {lineDiscount > 0 && <> = <span><ArmaTuBlackLinePrice total={item.price * item.quantity} discount={lineDiscount} /></span></>}
+                                                {isGC ? (
+                                                    <span>{formatCop(item.price)}</span>
+                                                ) : (
+                                                    <>
+                                                        × <PriceWas price={item.price} regular={item.regular_price} /><span>${new Intl.NumberFormat('es-CO').format(item.price)}</span>
+                                                        {lineDiscount > 0 && <> = <span><ArmaTuBlackLinePrice total={item.price * item.quantity} discount={lineDiscount} /></span></>}
+                                                    </>
+                                                )}
                                             </div>
                                         </div>
                                         {line?.eligible && <ArmaTuBlackLineBadge pcts={line.pcts} />}

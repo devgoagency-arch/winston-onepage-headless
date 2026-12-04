@@ -12,6 +12,7 @@ import type { APIRoute } from 'astro';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_WP_URL, wcFetch } from '../../lib/woocommerce';
+import { GIFT_CARD_CUSTOM_VARIATION_ID, GIFT_CARD_PRODUCT_ID, isGiftCard } from '../../lib/giftCard';
 import type { CartItem } from '../../store/cart';
 
 const DEFAULT_DIGAPP_COMMERCE_URL = 'https://oxmpgcqpsdgdrhecixgv.supabase.co';
@@ -306,7 +307,9 @@ async function resolveRestoreItem(parsed: ParsedRestoreItem): Promise<CartItem> 
 
 export const GET: APIRoute = async ({ url }) => {
     const restoreParam = url.searchParams.get('restore') || '';
-    const parsedItems = parseRestorePayload(restoreParam);
+    const parsedItems = parseRestorePayload(restoreParam).filter(
+        (entry) => entry.id !== GIFT_CARD_PRODUCT_ID && entry.id !== GIFT_CARD_CUSTOM_VARIATION_ID
+    );
 
     if (parsedItems.length === 0) {
         return new Response(JSON.stringify({ ok: true, items: [] }), {
@@ -316,7 +319,9 @@ export const GET: APIRoute = async ({ url }) => {
     }
 
     try {
-        const items = await Promise.all(parsedItems.map((item) => resolveRestoreItem(item)));
+        const resolved = await Promise.all(parsedItems.map((item) => resolveRestoreItem(item)));
+        // Excluir bonos de regalo en v1 de la restauración de carritos abandonados
+        const items = resolved.filter((item) => !isGiftCard(item));
         return new Response(JSON.stringify({ ok: true, items }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
@@ -393,7 +398,14 @@ export const POST: APIRoute = async ({ request }) => {
     let rpcPayload: Record<string, unknown>;
 
     if (action === 'capture') {
-        const validItems = items!;
+        // Excluir bonos de regalo de captura de carritos abandonados en v1
+        const validItems = (items || []).filter((item) => !isGiftCard(item));
+        if (validItems.length === 0) {
+            return new Response(JSON.stringify({ ok: true, skipped: 'gift_card_only' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
         const recoveryUrl = buildRecoveryUrl(validItems);
         const restoreToken = recoveryUrl.slice(RECOVERY_BASE_URL.length) || null;
         const subtotal = validItems.reduce(

@@ -2,6 +2,7 @@ import PriceWas from './PriceWas';
 import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '@nanostores/react';
 import { isSearchOpen } from '../store/cart';
+import { isGiftCard } from '../lib/giftCard';
 
 const SearchDrawer: React.FC = () => {
     const $isSearchOpen = useStore(isSearchOpen);
@@ -24,7 +25,7 @@ const SearchDrawer: React.FC = () => {
                     const res = await fetch(`/api/products?search=${encodeURIComponent(query)}&per_page=10`);
                     if (res.ok) {
                         const data = await res.json();
-                        setResults(data);
+                        setResults(Array.isArray(data) ? data.filter((p: any) => !isGiftCard(p)) : []);
                     }
                 } catch (err) {
                     console.error("Search error:", err);

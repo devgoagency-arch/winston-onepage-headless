@@ -26,6 +26,7 @@ import {
   filterProductsForCategory,
 } from '../src/lib/snapshotGuard.mjs';
 import { stripHtml, normalizeSlug } from '../src/lib/wcMapper.mjs';
+import { isGiftCard } from '../src/lib/giftCard.ts';
 import {
   BLACK_DAYS_TAB_IDS,
   buildBlackDaysSalePool,
@@ -311,6 +312,7 @@ function splitIntoChunks(items) {
 }
 
 export function buildBlackDaysFiles(inStockProducts, parentMap) {
+  const catalogEligibleProducts = inStockProducts.filter((p) => !isGiftCard(p));
   const toMinimal = (p) =>
     toMinimalBlackDaysProduct(toLightweightCatalogProduct(p, false));
 
@@ -330,11 +332,11 @@ export function buildBlackDaysFiles(inStockProducts, parentMap) {
 
   for (const tabId of BLACK_DAYS_TAB_IDS) {
     if (tabId === 'sale' || tabId === 'all') continue;
-    const matched = dedupeById(filterProductsForCategory(inStockProducts, tabId, parentMap));
+    const matched = dedupeById(filterProductsForCategory(catalogEligibleProducts, tabId, parentMap));
     baseListsByTab[tabId] = sortByPopularityAndNew(matched).map(toMinimal);
   }
 
-  const dedupedInStock = dedupeById(inStockProducts);
+  const dedupedInStock = dedupeById(catalogEligibleProducts);
   baseListsByTab.all = sortByPopularityAndNew(dedupedInStock).map(toMinimal);
   baseListsByTab.sale = sortByPopularityAndNew(
     dedupedInStock.filter((p) => p.on_sale || isOnSale(p))
@@ -435,8 +437,9 @@ function main() {
   const catalogDir = path.join(ROOT, 'public', 'data', 'catalog');
   const catalogFiles = new Map();
 
-  // 3a. tienda-all.json (índice completo del buscador y tienda)
-  const orderedTienda = sortByMenuOrderAndNew(inStockProducts);
+  // 3a. tienda-all.json (índice completo del buscador y tienda; excluye bono de regalo)
+  const catalogProducts = inStockProducts.filter((p) => !isGiftCard(p));
+  const orderedTienda = sortByMenuOrderAndNew(catalogProducts);
   catalogFiles.set(
     'tienda-all.json',
     JSON.stringify(orderedTienda.map((p) => toLightweightCatalogProduct(p, true)))
@@ -487,7 +490,7 @@ function main() {
     const astroSlug = mapWpToAstroSlug(cat.slug);
     if (excludedSet.has(cat.slug) || excludedSet.has(astroSlug)) continue;
 
-    const matched = filterProductsForCategory(inStockProducts, cat.id, parentMap);
+    const matched = filterProductsForCategory(catalogProducts, cat.id, parentMap);
     if (matched.length === 0) continue;
 
     const ordered = sortByMenuOrderAndNew(matched);

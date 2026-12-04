@@ -8,6 +8,7 @@ import partytown from '@astrojs/partytown';
 import fs from "node:fs";
 import path from "node:path";
 import { EXCLUDED_SLUGS } from "./src/lib/menuCategories.ts";
+import { GIFT_CARD_SLUG, isGiftCard } from "./src/lib/giftCard.ts";
 
 /** Obtiene todas las URLs de productos para el sitemap exclusivamente desde el snapshot commiteado (cero red) */
 function getSnapshotProductPages() {
@@ -24,6 +25,7 @@ function getSnapshotProductPages() {
 
   const allUrls = [];
   for (const p of products) {
+    if (isGiftCard(p)) continue;
     if (p && p.slug && typeof p.slug === 'string') {
       const cleanSlug = p.slug.trim();
       if (cleanSlug && !cleanSlug.includes('undefined') && !cleanSlug.includes('null') && !cleanSlug.includes('[object')) {
@@ -86,7 +88,7 @@ export default defineConfig({
         if (page.includes('undefined') || page.includes('null') || page.includes('[object')) return false;
         if (page.includes('?')) return false;
 
-        const excludedPatterns = ['/wp-json/', '/wp-admin/', '/wp-content/', '/xmlrpc', '/api/', '/carrito', '/checkout', '/cart/', '/mi-cuenta', '/my-account/', '/login', '/lost-password', '/edit-account', '/recuperar-password', '/lista-de-deseos', '/404', '/gracias', '/experiencia', '/buscar', '/tienda', 'uncategorized', 'sin-categorizar', '/productos/test', ...EXCLUDED_SLUGS.map(slug => `/${slug}`)];
+        const excludedPatterns = ['/wp-json/', '/wp-admin/', '/wp-content/', '/xmlrpc', '/api/', '/carrito', '/checkout', '/cart/', '/mi-cuenta', '/my-account/', '/login', '/lost-password', '/edit-account', '/recuperar-password', '/lista-de-deseos', '/404', '/gracias', '/experiencia', '/buscar', '/tienda', 'uncategorized', 'sin-categorizar', '/productos/test', `/productos/${GIFT_CARD_SLUG}`, ...EXCLUDED_SLUGS.map(slug => `/${slug}`)];
 
         if (excludedPatterns.some(pattern => page.includes(pattern))) {
           return false;
@@ -144,7 +146,6 @@ export default defineConfig({
     // El producto se llamaba "Norflok" (error de escritura); Google aún tiene indexada la URL vieja
     '/productos/norflok': '/productos/norfolk',
     '/productos/sueter-tejido-escalera-negro': '/categoria/sueteres-chalecos-hombre',
-    '/productos/bono-de-regalo': '/',
     '/productos/bono-de-regalo-2': '/',
     '/productos/producto': '/',
     '/productos/kit-animales': '/categoria/collares-cuero-perro',

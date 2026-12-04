@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { isGiftCard } from '../lib/giftCard';
 
 interface SearchResult {
     id: number;
@@ -90,7 +91,7 @@ const SearchModal: React.FC = () => {
             const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&per_page=40`, { signal });
             if (!res.ok) throw new Error('Error en búsqueda');
             const data = await res.json();
-            setResults(Array.isArray(data) ? data : []);
+            setResults(Array.isArray(data) ? data.filter((p: any) => !isGiftCard(p)) : []);
         } catch (e: any) {
             if (e.name === 'AbortError') return; // Ignorar si fue cancelada
             setResults([]);

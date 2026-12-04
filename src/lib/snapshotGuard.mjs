@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { isGiftCard } from './giftCard.ts';
 
 export const REQUIRED_SNAPSHOT_FILES = [
   'manifest.json',
@@ -219,7 +220,7 @@ export function validateSnapshotData(
   }
 
   const inStockProducts = products.filter(
-    (p) => isValidDisplayProduct(p) && isProductInStock(p)
+    (p) => !isGiftCard(p) && isValidDisplayProduct(p) && isProductInStock(p)
   );
   if (inStockProducts.length < minInStockProducts) {
     throw new Error(

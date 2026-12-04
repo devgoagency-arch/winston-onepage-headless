@@ -27,6 +27,7 @@ import {
 import { STRICT_CATEGORIES } from './woocommerce';
 import { isOnSale, isInStock, getProductPrice } from './productFilters';
 import { getFromPrice, getSizesInStock, getColorsInStock } from './variationPricing';
+import { isGiftCard } from './giftCard';
 
 let cachedSnapshot: ReturnType<typeof validateSnapshotData> | null = null;
 
@@ -227,7 +228,7 @@ export function getSnapshotProductById(id: number | string): any | null {
 
 export function getSnapshotProductsPool(limit = 60): any[] {
   const { inStockProducts } = getSnapshotData();
-  return inStockProducts.slice(0, limit);
+  return inStockProducts.filter((p: any) => !isGiftCard(p)).slice(0, limit);
 }
 
 export function getSnapshotAllProducts(
@@ -238,7 +239,7 @@ export function getSnapshotAllProducts(
   onSale = false,
   maxPrice?: string
 ): any[] {
-  let list = [...getSnapshotData().inStockProducts];
+  let list = getSnapshotData().inStockProducts.filter((p: any) => !isGiftCard(p));
 
   if (onSale) {
     list = list.filter((p) => p.on_sale || isOnSale(p));
@@ -284,7 +285,7 @@ export function getSnapshotProductsByCategory(
   let matched: any[] = [];
   for (const id of ids) {
     for (const p of filterProductsForCategory(inStockProducts, id, parentMap)) {
-      if (!seen.has(p.id)) {
+      if (!isGiftCard(p) && !seen.has(p.id)) {
         seen.add(p.id);
         matched.push(p);
       }
@@ -453,7 +454,9 @@ export function getSnapshotAttributeTerms(attributeId: number | string): any[] {
 /** Productos en SALE (misma lógica exacta de src/pages/sale.astro). */
 export function getSnapshotSaleProducts(): any[] {
   const { inStockProducts } = getSnapshotData();
-  const ordered = sortNewProductsFirst(sortList(inStockProducts, 'menu_order', 'asc'));
+  const ordered = sortNewProductsFirst(
+    sortList(inStockProducts.filter((p: any) => !isGiftCard(p)), 'menu_order', 'asc')
+  );
   return ordered.filter((p) => isOnSale(p) && isInStock(p));
 }
 
