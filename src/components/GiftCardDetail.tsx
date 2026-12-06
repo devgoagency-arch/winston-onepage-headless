@@ -49,6 +49,12 @@ interface Props {
   initialProduct: GiftCardProduct;
 }
 
+function formatThousands(digits: string): string {
+  if (!digits) return '';
+  const normalized = digits.replace(/^0+(?=\d)/, '');
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 export default function GiftCardDetail({ initialProduct }: Props) {
   const [config, setConfig] = useState<GiftCardConfig>(DEFAULT_GIFT_CARD_CONFIG);
   const [selectedMode, setSelectedMode] = useState<'none' | 'fixed' | 'custom'>('none');
@@ -163,6 +169,15 @@ export default function GiftCardDetail({ initialProduct }: Props) {
 
   const minDisplayPrice = fixedOptions.length > 0 ? fixedOptions[0].amount : config.min_amount;
 
+  const selectValue =
+    selectedMode === 'fixed' && selectedFixed
+      ? String(selectedFixed.variationId)
+      : selectedMode === 'custom'
+        ? 'custom'
+        : '';
+
+  const formattedCustomInput = useMemo(() => formatThousands(customInput), [customInput]);
+
   const handleSelectFixed = (opt: FixedOption) => {
     setSelectedMode('fixed');
     setSelectedFixed(opt);
@@ -173,13 +188,54 @@ export default function GiftCardDetail({ initialProduct }: Props) {
     setSelectedFixed(null);
   };
 
+  const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    if (value === 'custom') {
+      handleSelectCustom();
+      return;
+    }
+    const match = fixedOptions.find((opt) => String(opt.variationId) === value);
+    if (match) {
+      handleSelectFixed(match);
+    }
+  };
+
   const handleCustomInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    // Permitir solo dígitos (el usuario puede pegar con puntos o espacios y se limpian)
-    const digitsOnly = raw.replace(/\D/g, '').slice(0, 7);
+    const inputEl = e.target;
+    const raw = inputEl.value;
+    const selectionEnd = inputEl.selectionEnd ?? raw.length;
+    const digitsBeforeCaret = raw.slice(0, selectionEnd).replace(/\D/g, '').length;
+
+    // Permitir solo dígitos (el usuario puede pegar con puntos, $ o espacios y se limpian)
+    const digitsOnly = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 8);
     setCustomInput(digitsOnly);
     if (digitsOnly.length > 0) {
       setCustomTouched(true);
+    }
+
+    // Mantener el cursor en el lugar correcto si edita en medio del monto formateado
+    if (selectionEnd < raw.length) {
+      const formatted = formatThousands(digitsOnly);
+      let targetPos = formatted.length;
+      if (digitsBeforeCaret === 0) {
+        targetPos = 0;
+      } else {
+        let seenDigits = 0;
+        for (let i = 0; i < formatted.length; i += 1) {
+          if (/\d/.test(formatted[i])) {
+            seenDigits += 1;
+          }
+          if (seenDigits === digitsBeforeCaret) {
+            targetPos = i + 1;
+            break;
+          }
+        }
+      }
+      requestAnimationFrame(() => {
+        if (document.activeElement === inputEl) {
+          inputEl.setSelectionRange(targetPos, targetPos);
+        }
+      });
     }
   };
 
@@ -235,9 +291,11 @@ export default function GiftCardDetail({ initialProduct }: Props) {
             <span className="gc-eyebrow">TARJETA DIGITAL · WINSTON &amp; HARRY</span>
             <h1 className="gc-title">Bono de regalo</h1>
 
-            <div className="gc-price-row">
+            <div className="gc-price-row" aria-live="polite">
               {activeAmount !== null ? (
-                <span className="gc-price">{formatCop(activeAmount)}</span>
+                <span className="gc-price">
+                  <span className="gc-price-label">Monto:</span> {formatCop(activeAmount)}
+                </span>
               ) : (
                 <span className="gc-price gc-price-from">
                   Desde {formatCop(minDisplayPrice)}
@@ -255,39 +313,45 @@ export default function GiftCardDetail({ initialProduct }: Props) {
             {/* Selector de montos */}
             <div className="gc-selector-block">
               <div className="gc-selector-header">
-                <span className="gc-selector-label">ELIGE EL MONTO</span>
-                {activeAmount !== null && (
-                  <span className="gc-selector-chosen">{formatCop(activeAmount)}</span>
-                )}
+                <label htmlFor="gc-amount-select" className="gc-selector-label">
+                  Monto:{' '}
+                  <strong>{activeAmount !== null ? formatCop(activeAmount) : '—'}</strong>
+                </label>
               </div>
 
-              <div className="gc-chips-grid" role="radiogroup" aria-label="Monto del bono de regalo">
-                {fixedOptions.map((opt) => {
-                  const isActive =
-                    selectedMode === 'fixed' && selectedFixed?.variationId === opt.variationId;
-                  return (
-                    <button
-                      key={opt.variationId}
-                      type="button"
-                      role="radio"
-                      aria-checked={isActive}
-                      className={`gc-chip ${isActive ? 'active' : ''}`}
-                      onClick={() => handleSelectFixed(opt)}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={selectedMode === 'custom'}
-                  className={`gc-chip gc-chip-custom ${selectedMode === 'custom' ? 'active' : ''}`}
-                  onClick={handleSelectCustom}
+              <div className="gc-select-wrap">
+                <select
+                  id="gc-amount-select"
+                  className={`gc-select ${
+                    selectedMode === 'none' ? 'is-placeholder' : 'has-selection'
+                  }`}
+                  value={selectValue}
+                  onChange={handleSelectChange}
                 >
-                  Otra cantidad
-                </button>
+                  <option value="" disabled>
+                    Selecciona un monto
+                  </option>
+                  {fixedOptions.map((opt) => (
+                    <option key={opt.variationId} value={String(opt.variationId)}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  <option value="custom">Otra cantidad…</option>
+                </select>
+                <svg
+                  className="gc-select-chevron"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </div>
 
               {/* Campo numérico para monto libre */}
@@ -298,27 +362,67 @@ export default function GiftCardDetail({ initialProduct }: Props) {
                   </label>
                   <div
                     className={`gc-custom-input-wrap ${
-                      customValidation.error ? 'has-error' : customValidation.valid ? 'is-valid' : ''
+                      customValidation.error
+                        ? 'has-error'
+                        : customValidation.valid
+                          ? 'is-valid'
+                          : ''
                     }`}
                   >
-                    <span className="gc-custom-prefix">$</span>
+                    <span className="gc-custom-prefix" aria-hidden="true">
+                      $
+                    </span>
                     <input
                       id="gc-custom-amount"
                       type="text"
                       inputMode="numeric"
-                      pattern="[0-9]*"
                       autoComplete="off"
-                      placeholder={`Ej: ${config.min_amount}`}
-                      value={customInput}
+                      placeholder={`Ej: ${formatThousands(String(config.min_amount))}`}
+                      value={formattedCustomInput}
                       onChange={handleCustomInputChange}
                       onBlur={() => setCustomTouched(true)}
                       aria-invalid={Boolean(customValidation.error)}
-                      aria-describedby="gc-custom-help"
+                      aria-describedby={
+                        customValidation.error
+                          ? 'gc-custom-help'
+                          : customValidation.valid
+                            ? 'gc-custom-valid gc-custom-help'
+                            : 'gc-custom-help'
+                      }
                     />
-                    {customInput && (
-                      <span className="gc-custom-preview">
-                        {formatCop(parseInt(customInput, 10) || 0)}
-                      </span>
+                    {customValidation.valid && (
+                      <svg
+                        className="gc-custom-status-icon is-valid"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                    {customValidation.error && (
+                      <svg
+                        className="gc-custom-status-icon has-error"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                      </svg>
                     )}
                   </div>
 
@@ -327,10 +431,17 @@ export default function GiftCardDetail({ initialProduct }: Props) {
                       {customValidation.error}
                     </p>
                   ) : (
-                    <p id="gc-custom-help" className="gc-custom-hint">
-                      Entre {formatCop(config.min_amount)} y {formatCop(config.max_amount)}, en
-                      múltiplos de {formatCop(config.step)}.
-                    </p>
+                    <>
+                      {customValidation.valid && (
+                        <p id="gc-custom-valid" className="gc-custom-valid">
+                          Monto válido: {formatCop(customValidation.amount)}
+                        </p>
+                      )}
+                      <p id="gc-custom-help" className="gc-custom-hint">
+                        Entre {formatCop(config.min_amount)} y {formatCop(config.max_amount)}, en
+                        múltiplos de {formatCop(config.step)}.
+                      </p>
+                    </>
                   )}
                 </div>
               )}
@@ -390,6 +501,11 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           width: 100%;
           color: var(--color-black, #121212);
           font-family: var(--font-paragraphs, 'Helvetica', 'Arial', sans-serif);
+        }
+
+        .gc-detail,
+        .gc-detail * {
+          box-sizing: border-box;
         }
 
         .gc-split {
@@ -483,6 +599,7 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         .gc-price-row {
           display: flex;
           align-items: baseline;
+          flex-wrap: wrap;
           gap: 8px;
           margin-bottom: 1.25rem;
         }
@@ -491,7 +608,14 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           font-size: 1.75rem;
           color: var(--color-beige, #B1915F);
           font-weight: 500;
-          line-height: 1;
+          line-height: 1.15;
+        }
+
+        .gc-price-label {
+          font-size: 1rem;
+          font-weight: 500;
+          color: #666;
+          margin-right: 2px;
         }
 
         .gc-price-from {
@@ -509,78 +633,103 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           font-size: 0.9rem;
           line-height: 1.65;
           color: #444;
-          margin: 0 0 2rem;
+          margin: 0 0 1.75rem;
         }
 
         .gc-selector-block {
-          margin-bottom: 2rem;
+          margin-bottom: 1.75rem;
+          width: 100%;
         }
 
         .gc-selector-header {
           display: flex;
           justify-content: space-between;
-          align-items: center;
-          margin-bottom: 0.85rem;
+          align-items: baseline;
+          margin-bottom: 0.55rem;
         }
 
         .gc-selector-label {
-          font-size: 0.72rem;
-          font-weight: 700;
-          letter-spacing: 1.5px;
+          display: block;
+          font-size: 0.75rem;
           text-transform: uppercase;
-          color: #121212;
-        }
-
-        .gc-selector-chosen {
-          font-size: 0.85rem;
-          font-weight: 600;
-          color: var(--color-green, #155338);
-        }
-
-        .gc-chips-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 10px;
-        }
-
-        .gc-chip {
-          appearance: none;
-          background: #fff;
-          border: 1px solid #d9d9d9;
-          color: #121212;
-          padding: 0.8rem 0.6rem;
+          letter-spacing: 1px;
+          color: #888;
           font-family: var(--font-paragraphs, 'Helvetica', 'Arial', sans-serif);
-          font-size: 0.88rem;
+          line-height: 1.4;
+        }
+
+        .gc-selector-label strong {
+          color: #121212;
+          font-weight: 700;
+          font-size: 0.85rem;
+          text-transform: none;
+          letter-spacing: 0.2px;
+        }
+
+        .gc-select-wrap {
+          position: relative;
+          width: 100%;
+          max-width: 100%;
+        }
+
+        .gc-select {
+          appearance: none;
+          -webkit-appearance: none;
+          -moz-appearance: none;
+          width: 100%;
+          max-width: 100%;
+          height: 48px;
+          padding: 0 2.75rem 0 0.9rem;
+          background-color: #fff;
+          border: 1px solid #eee;
+          border-radius: 2px;
+          font-family: var(--font-paragraphs, 'Helvetica', 'Arial', sans-serif);
+          font-size: 16px;
           font-weight: 500;
-          letter-spacing: 0.3px;
+          color: #121212;
+          line-height: 1.2;
           cursor: pointer;
           transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
-          border-radius: 2px;
-          text-align: center;
+          text-overflow: ellipsis;
         }
 
-        .gc-chip:hover {
-          border-color: var(--color-beige, #B1915F);
-          color: var(--color-green, #155338);
+        .gc-select.is-placeholder {
+          color: #777;
+          font-weight: 400;
         }
 
-        .gc-chip.active {
-          background: var(--color-green, #155338);
-          border-color: var(--color-green, #155338);
-          color: #fff;
-          font-weight: 600;
+        .gc-select.has-selection {
+          border-color: #000;
+          color: #121212;
         }
 
-        .gc-chip-custom {
-          grid-column: span 2;
+        .gc-select:hover {
+          border-color: #bbb;
+        }
+
+        .gc-select.has-selection:hover,
+        .gc-select:focus {
+          border-color: #000;
+          outline: none;
+        }
+
+        .gc-select-chevron {
+          position: absolute;
+          right: 0.85rem;
+          top: 50%;
+          transform: translateY(-50%);
+          color: #121212;
+          pointer-events: none;
         }
 
         .gc-custom-box {
-          margin-top: 1.25rem;
-          padding: 1.15rem 1.25rem;
+          margin-top: 0.85rem;
+          padding: 1rem 1.05rem;
           background: #fafafa;
-          border: 1px solid #e8e8e8;
+          border: 1px solid #eee;
           border-radius: 2px;
+          width: 100%;
+          max-width: 100%;
         }
 
         .gc-custom-label {
@@ -588,46 +737,56 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           font-size: 0.75rem;
           text-transform: uppercase;
           letter-spacing: 1px;
-          color: #333;
+          color: #555;
           font-weight: 600;
-          margin-bottom: 0.6rem;
+          margin-bottom: 0.5rem;
         }
 
         .gc-custom-input-wrap {
           display: flex;
           align-items: center;
           background: #fff;
-          border: 1px solid #d4d4d4;
+          border: 1px solid #eee;
           border-radius: 2px;
           padding: 0 0.85rem;
           height: 48px;
-          transition: border-color 0.2s ease;
+          width: 100%;
+          max-width: 100%;
+          transition: border-color 0.2s ease, background-color 0.2s ease;
+        }
+
+        .gc-custom-input-wrap:hover {
+          border-color: #ccc;
         }
 
         .gc-custom-input-wrap:focus-within {
-          border-color: var(--color-green, #155338);
+          border-color: #000;
         }
 
         .gc-custom-input-wrap.has-error {
           border-color: #c0392b;
+          background: #fffafa;
         }
 
         .gc-custom-input-wrap.is-valid {
           border-color: var(--color-green, #155338);
+          background: #f8fcf9;
         }
 
         .gc-custom-prefix {
-          font-size: 1rem;
+          font-size: 16px;
           font-weight: 600;
-          color: #666;
+          color: #555;
           margin-right: 6px;
+          flex-shrink: 0;
         }
 
         .gc-custom-input-wrap input {
           flex: 1;
           border: none;
           outline: none;
-          font-size: 1rem;
+          font-size: 16px;
+          font-weight: 500;
           font-family: inherit;
           color: #121212;
           background: transparent;
@@ -635,23 +794,41 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           min-width: 0;
         }
 
-        .gc-custom-preview {
-          font-size: 0.82rem;
-          color: var(--color-beige, #B1915F);
-          font-weight: 600;
-          white-space: nowrap;
+        .gc-custom-input-wrap input::placeholder {
+          color: #999;
+          font-weight: 400;
+        }
+
+        .gc-custom-status-icon {
+          flex-shrink: 0;
           margin-left: 8px;
         }
 
+        .gc-custom-status-icon.is-valid {
+          color: var(--color-green, #155338);
+        }
+
+        .gc-custom-status-icon.has-error {
+          color: #c0392b;
+        }
+
+        .gc-custom-valid {
+          margin: 0.5rem 0 0;
+          font-size: 0.8rem;
+          color: var(--color-green, #155338);
+          font-weight: 600;
+          line-height: 1.4;
+        }
+
         .gc-custom-hint {
-          margin: 0.55rem 0 0;
+          margin: 0.45rem 0 0;
           font-size: 0.78rem;
           color: #666;
           line-height: 1.45;
         }
 
         .gc-custom-error {
-          margin: 0.55rem 0 0;
+          margin: 0.5rem 0 0;
           font-size: 0.8rem;
           color: #c0392b;
           font-weight: 500;
@@ -664,7 +841,7 @@ export default function GiftCardDetail({ initialProduct }: Props) {
 
         .gc-add-btn {
           width: 100%;
-          padding: 1.1rem 2rem;
+          padding: 1.05rem 1.5rem;
           background: var(--color-green, #155338);
           color: var(--color-white, #EFEFEF);
           border: none;
@@ -676,6 +853,7 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           cursor: pointer;
           transition: background-color 0.25s ease, transform 0.25s ease;
           border-radius: 2px;
+          line-height: 1.3;
         }
 
         .gc-add-btn:hover:not(:disabled) {
@@ -684,7 +862,7 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         }
 
         .gc-add-btn:disabled {
-          background: #d9d9d9;
+          background: #e6e6e6;
           color: #888;
           cursor: not-allowed;
           transform: none;
@@ -751,12 +929,33 @@ export default function GiftCardDetail({ initialProduct }: Props) {
             font-size: 1.45rem;
           }
 
-          .gc-chips-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+          .gc-selector-label {
+            font-size: 0.8rem;
+            color: #555;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .gc-info-inner {
+            padding: 1.5rem 1rem 3rem;
           }
 
-          .gc-chip-custom {
-            grid-column: span 2;
+          .gc-price {
+            font-size: 1.5rem;
+          }
+
+          .gc-price-from {
+            font-size: 1.3rem;
+          }
+
+          .gc-custom-box {
+            padding: 0.85rem;
+          }
+
+          .gc-add-btn {
+            padding: 1rem 1rem;
+            font-size: 0.88rem;
+            letter-spacing: 1.5px;
           }
         }
       `}</style>
