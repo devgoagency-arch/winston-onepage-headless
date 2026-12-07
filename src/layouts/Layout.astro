@@ -7,6 +7,7 @@ import MetaPixel from "../components/MetaPixel.astro";
 
 import { PUBLIC_WP_URL } from "../lib/woocommerce";
 import GlobalBanner from "../components/GlobalBanner.astro";
+import { CAMPANA_NAVIDAD } from "../config/campaign";
 
 interface Props {
     title?: string;
@@ -94,9 +95,12 @@ const SHARE_IMAGES: Record<string, string> = {
     '/black-days': '/images/og-winston-harry.jpg',
     '/regalos-para-hombre': '/images/navidad/og-regalos-navidad.jpg',
 };
+// El home comparte la imagen de Navidad solo dentro de la campaña; después vuelve sola a la de marca (se fija al construir).
+const xmasNow = CAMPANA_NAVIDAD.activa && Date.now() >= Date.parse(CAMPANA_NAVIDAD.fecha_inicio) && Date.now() <= Date.parse(CAMPANA_NAVIDAD.fecha_fin);
+if (xmasNow) SHARE_IMAGES['/'] = '/images/navidad/og-regalos-navidad.jpg';
 const isShareImagePage = cleanPath in SHARE_IMAGES;
 // Medidas reales de cada imagen (la de Navidad es cuadrada).
-const shareSize = cleanPath === '/regalos-para-hombre' ? { w: 1200, h: 1200 } : { w: 1200, h: 630 };
+const shareSize = SHARE_IMAGES[cleanPath]?.includes('/navidad/') ? { w: 1200, h: 1200 } : { w: 1200, h: 630 };
 if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
 ---
 
@@ -164,6 +168,7 @@ if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
         {isShareImagePage && <meta property="og:image:type" content="image/jpeg" />}
         {isShareImagePage && <meta property="og:image:width" content={String(shareSize.w)} />}
         {isShareImagePage && <meta property="og:image:height" content={String(shareSize.h)} />}
+        {SHARE_IMAGES[cleanPath]?.includes('/navidad/') && <meta property="og:image:alt" content="Regalos de Navidad para hombre Winston & Harry" />}
 
         <!-- Twitter -->
         <meta property="twitter:card" content="summary_large_image" />
