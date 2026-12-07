@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-07T12:56:58.171Z",
-  "durationSeconds": 95.3,
+  "generatedAt": "2026-12-07T17:48:47.854Z",
+  "durationSeconds": 95.8,
   "totalHttpRequests": 478,
   "productsPublishable": 329,
   "omittedTotal": 33,
@@ -68,15 +68,15 @@
       "reason": "all_variations_out_of_stock_store_api_404"
     },
     {
-      "slug": "bury",
-      "id": 24559,
-      "name": "Bury",
-      "reason": "all_variations_out_of_stock_store_api_404"
-    },
-    {
       "slug": "looe",
       "id": 24363,
       "name": "Looe",
+      "reason": "all_variations_out_of_stock_store_api_404"
+    },
+    {
+      "slug": "lisburn",
+      "id": 24166,
+      "name": "Lisburn",
       "reason": "all_variations_out_of_stock_store_api_404"
     },
     {
@@ -238,12 +238,6 @@
       "reason": "parent_out_of_stock"
     },
     {
-      "slug": "bury",
-      "id": 24559,
-      "name": "Bury",
-      "reason": "all_variations_out_of_stock_store_api_404"
-    },
-    {
       "slug": "wiltshire",
       "id": 24366,
       "name": "Wiltshire",
@@ -272,6 +266,12 @@
       "id": 24170,
       "name": "Ramsey",
       "reason": "parent_out_of_stock"
+    },
+    {
+      "slug": "lisburn",
+      "id": 24166,
+      "name": "Lisburn",
+      "reason": "all_variations_out_of_stock_store_api_404"
     },
     {
       "slug": "poole",
@@ -310,5 +310,12 @@
       "reason": "all_variations_out_of_stock_store_api_404"
     }
   ],
-  "staleOr404SlugsRemoved": []
+  "staleOr404SlugsRemoved": [
+    {
+      "slug": "lisburn",
+      "id": 24166,
+      "name": "Lisburn",
+      "reason": "all_variations_out_of_stock_store_api_404"
+    }
+  ]
 }
