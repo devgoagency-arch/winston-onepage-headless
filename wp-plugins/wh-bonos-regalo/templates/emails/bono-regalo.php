@@ -56,6 +56,23 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 </table>
 <?php endforeach; ?>
 
+<?php
+// 1.2.1: enlace a la tarjeta imprimible del sitio (solo con pedido; la clave del pedido solo la tiene quien compró).
+$card_url = ( $order instanceof WC_Order )
+	? add_query_arg( array( 'order' => $order->get_id(), 'key' => $order->get_order_key() ), untrailingslashit( $shop_url ) . '/bono/tarjeta' )
+	: '';
+if ( $card_url ) :
+	?>
+<table cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 20px;">
+	<tr>
+		<td style="background:#155338;border-radius:2px;">
+			<a href="<?php echo esc_url( $card_url ); ?>" style="display:inline-block;padding:14px 26px;color:#ffffff;text-decoration:none;font-weight:bold;letter-spacing:1px;text-transform:uppercase;font-size:13px;">Ver e imprimir la tarjeta</a>
+		</td>
+	</tr>
+</table>
+<p style="font-size:12px;margin:0 0 16px;">Ábrela para imprimirla o guardarla en PDF y entregarla en mano.</p>
+<?php endif; ?>
+
 <p><strong>Cómo usarlo:</strong></p>
 <ol>
 	<li>Entra a <a href="<?php echo esc_url( $shop_url ); ?>"><?php echo esc_html( preg_replace( '#^https?://#', '', $shop_url ) ); ?></a> y elige tus productos.</li>

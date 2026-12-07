@@ -22,6 +22,10 @@ foreach ( $bonos as $bono ) {
 	echo 'Valor: ' . esc_html( wp_strip_all_tags( wc_price( $bono->balance ) ) ) . "\n";
 	echo 'Válido hasta: ' . esc_html( WHBR_Bonos::format_date( $bono->expires_at ) ) . "\n\n";
 }
+if ( $order instanceof WC_Order ) {
+	echo "Ver e imprimir la tarjeta:\n";
+	echo esc_url_raw( add_query_arg( array( 'order' => $order->get_id(), 'key' => $order->get_order_key() ), untrailingslashit( $shop_url ) . '/bono/tarjeta' ) ) . "\n\n";
+}
 echo "Cómo usarlo:\n";
 echo '1. Entra a ' . esc_url( $shop_url ) . " y elige tus productos.\n";
 echo "2. En el carrito o en el checkout, escribe el código en el campo de cupón.\n";

@@ -134,13 +134,16 @@ const seoFallbackDesc = isGiftCardProduct
         ? `${productCleanDesc.slice(0, 130)}. Envío gratis a todo Colombia.`
         : `${product?.name} en Winston & Harry. Diseño atemporal, garantía de por vida. Envío gratis a todo Colombia.`;
 
+// El bono usa su portada propia (la de WooCommerce es la de 2022, con otra tipografía).
+const GIFT_CARD_SHARE_IMAGE = 'https://www.winstonandharrystore.com/images/bono/og-bono-regalo.jpg';
+
 // Cadena de prioridad: RankMath → Yoast → short/long description de WC → fallback genérico
 const seoData = {
     title: rankMathTitle || product?.yoast_head_json?.title || seoFallbackTitle,
     description: rankMathDesc || product?.yoast_head_json?.description || seoFallbackDesc,
     opengraph_title: rankMathTitle || product?.yoast_head_json?.og_title || seoFallbackTitle,
     opengraph_description: rankMathDesc || product?.yoast_head_json?.og_description || seoFallbackDesc,
-    opengraph_image: product?.yoast_head_json?.og_image || (product?.images?.[0]?.src ? fullSizeImageUrl(product.images[0].src) : null),
+    opengraph_image: isGiftCardProduct ? GIFT_CARD_SHARE_IMAGE : product?.yoast_head_json?.og_image || (product?.images?.[0]?.src ? fullSizeImageUrl(product.images[0].src) : null),
     opengraph_type: "website"
 };
 
@@ -212,7 +215,7 @@ const schemaData = (product && schemaPrice > 0 && !isNaN(schemaPrice))
       "description": (product.short_description || product.description || "")
         .replace(/<[^>]+>/g, "").trim(),
       // Lista con todas las fotos (destacada primero) para que Google reciba la galería completa
-      "image": productSchemaImages(product.images),
+      "image": isGiftCardProduct ? [GIFT_CARD_SHARE_IMAGE] : productSchemaImages(product.images),
       "sku": product.sku || product.id?.toString(),
       "brand": { "@type": "Brand", "name": "Winston & Harry" },
       ...(product.rating_count > 0 && {
