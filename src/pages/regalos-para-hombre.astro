@@ -1,0 +1,628 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import CampaignCategoryCards from '../components/CampaignCategoryCards.astro';
+import CampaignStickyFavorites from '../components/CampaignStickyFavorites';
+import LookOfTheWeek from '../components/LookOfTheWeek.astro';
+import { getLookOfTheWeekData } from '../lib/look';
+import { getSnapshotAllProducts, getSnapshotProductsByCategory } from '../lib/snapshot';
+// Arte de Navidad 2026 (AVIF + WebP en public/images/navidad).
+const HERO = '/images/navidad/regalos-navidad';
+// Palabras clave (Semrush CO, dic 2026): "regalos para hombres" 4.400/mes, "regalos de navidad para hombres" 590,
+// "regalos de cumpleaños para hombres" 4.400, "regalos para mi novio" 1.600, "regalos para papá" 1.300,
+// "regalos día del hombre" 1.880, "qué regalar a un hombre" 980. La URL es evergreen: fuera de diciembre se cambia el H1 a la fecha.
+const TITLE = 'Regalos para hombre en Navidad: ideas en cuero | Winston & Harry';
+const DESCRIPTION = 'Ideas de regalos para hombre: zapatos de cuero, suéteres, chalecos, maletas y accesorios. Para Navidad, cumpleaños o grado. Envíos en Colombia y tiendas en Bogotá.';
+const FAQS = [
+    {
+        q: '¿Qué regalarle a un hombre en Navidad?',
+        a: 'Algo que use todos los días y le dure: unos zapatos de cuero, un suéter o un chaleco para la temporada, o una billetera o un cinturón si buscas un detalle. En esta lista puedes filtrar por precio y por categoría para decidir más rápido.',
+    },
+    {
+        q: '¿Qué se le puede regalar a un hombre que lo tiene todo?',
+        a: 'Apuesta por la calidad más que por la novedad: unos mocasines de cuero, un morral para el trabajo o una maleta para viajar son regalos que reemplazan algo que ya usa, pero mejor hecho.',
+    },
+    {
+        q: '¿Qué regalarle a mi novio o a mi esposo?',
+        a: 'Piensa en su rutina. Si va a la oficina, unos zapatos formales o un maletín; si viaja, una maleta de cuero; si prefiere un estilo relajado, unos zapatos casuales o un suéter. Siempre puedes combinar un regalo principal con un accesorio.',
+    },
+    {
+        q: '¿Qué regalarle a mi papá?',
+        a: 'Los clásicos nunca fallan: zapatos de cuero para vestir, un cinturón, una billetera o un suéter de cuello camisero. Son prendas que se usan por años.',
+    },
+    {
+        q: '¿Estos regalos sirven para cumpleaños, grado o el Día del Hombre?',
+        a: 'Sí. La lista está pensada para cualquier fecha: cumpleaños, grado, aniversario, Día del Hombre, Día del Padre, Amor y Amistad o Navidad.',
+    },
+    {
+        q: '¿Y si no acierto con la talla o el color?',
+        a: 'Tienes 15 días para hacer cambios. También puedes visitar nuestras tiendas en Bogotá, donde te ayudamos a escoger y a resolver el cambio.',
+    },
+];
+const CANONICAL = 'https://www.winstonandharrystore.com/regalos-para-hombre';
+const stores = [
+    {
+        name: "C.C. Unicentro",
+        address: "Local 2-99. Bogotá, Colombia.",
+        phone: "+57 314 5453177",
+        phoneUrl: "tel:+573145453177",
+        mapUrl: "https://maps.app.goo.gl/SEm6LxGMjWuCCfQc6",
+        hours: [
+            "Lunes a Sábado: 10:00 am - 8:00 pm",
+            "Domingos: 11:00 am - 6:30 pm",
+        ],
+        image: "/images/store-unicentro.avif",
+    },
+    {
+        name: "C.C. El Retiro",
+        address: "Local 1-115. Bogotá, Colombia.",
+        phone: "+57 310 3075540",
+        phoneUrl: "tel:+573103075540",
+        mapUrl: "https://maps.app.goo.gl/T44a5ifgj7QBpQG69",
+        hours: [
+            "Lunes a Sábado: 10:00 am - 8:00 pm",
+            "Domingos: 11:00 am - 6:30 pm",
+        ],
+        image: "/images/store-retiro.avif",
+    },
+    {
+        name: "C.C. Hacienda Santa Bárbara",
+        address: "Local 2-28 D. Bogotá, Colombia.",
+        phone: "+57 314 2426124",
+        phoneUrl: "tel:+573142426124",
+        mapUrl: "https://maps.app.goo.gl/9kjEpbfGN39Sy9xV8",
+        hours: [
+            "Lunes a Sábado: 10:00 am - 8:00 pm",
+            "Domingos: 11:00 am - 7:00 pm",
+            "Festivos: Cerrado",
+        ],
+        image: "/images/store-hacienda.avif",
+    },
+    {
+        name: "C.C. Palatino",
+        address: "Local 211, Cra. 7 #138-33, Bogotá, Colombia.",
+        phone: "+57 321 6940612",
+        phoneUrl: "tel:+573216940612",
+        mapUrl: "https://maps.app.goo.gl/ArwB2aRxPYy6nFnU8",
+        hours: [
+            "Lunes a Jueves: 10:00 am - 8:00 pm",
+            "Viernes y Sábado: 10:00 am - 9:00 pm",
+            "Domingos: 11:00 am - 7:00 pm",
+        ],
+        image: "/images/store-palatino.avif",
+    },
+];
+
+const lookData = await getLookOfTheWeekData();
+// Pool de productos con stock: pestaña "Todos"; los botones de presupuesto filtran en el cliente por precio actual.
+const pool = getSnapshotAllProducts(1000, 1, 'menu_order', 'asc');
+const zapatos = getSnapshotProductsByCategory('63', 100, 1, 'menu_order', 'asc');
+const zapatos2 = getSnapshotProductsByCategory('63', 100, 2, 'menu_order', 'asc');
+const ropa = getSnapshotProductsByCategory('249', 100, 1, 'menu_order', 'asc');
+const maletas = getSnapshotProductsByCategory('190', 100, 1, 'menu_order', 'asc');
+const accesorios = getSnapshotProductsByCategory('126', 100, 1, 'menu_order', 'asc');
+const sueteres = getSnapshotProductsByCategory('955', 100, 1, 'menu_order', 'asc');
+const initialCache = {
+    all: pool,
+    '63': [...zapatos, ...zapatos2], '249': ropa, '190': maletas, '126': accesorios, '955': sueteres,
+};
+const cards = [
+    { title: 'Regalos de Navidad', highlight: 'Zapatos', targetTab: '63', image: '/images/zapatos.jpg', alt: 'Zapatos de cuero para hombre Winston & Harry' },
+    { title: 'Regalos de Navidad', highlight: 'Maletas', targetTab: '190', image: '/images/maletas.jpg', alt: 'Maletas Winston & Harry' },
+    { title: 'Regalos de Navidad', highlight: 'Accesorios', targetTab: '126', image: '/images/accesorios.jpg', alt: 'Accesorios para hombre Winston & Harry' },
+    { title: 'Regalos de Navidad', highlight: 'Ropa', targetTab: '249', image: '/images/ropa.jpg', alt: 'Colección de ropa para hombre Winston & Harry' },
+];
+const schemaMarkup = `
+<script type="application/ld+json" is:inline>
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Regalos de Navidad para hombre",
+  "description": ${JSON.stringify(DESCRIPTION)},
+  "url": "${CANONICAL}"
+}
+</script>
+<script type="application/ld+json" is:inline>
+${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQS.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+})}
+</script>
+<script type="application/ld+json" is:inline>
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://www.winstonandharrystore.com"},
+    {"@type": "ListItem", "position": 2, "name": "Regalos de Navidad para hombre", "item": "${CANONICAL}"}
+  ]
+}
+</script>
+`;
+---
+<Layout title={TITLE} description={DESCRIPTION} canonical={CANONICAL}>
+    <Fragment slot="head" set:html={schemaMarkup} />
+    <Header />
+    <main class="gift-main">
+        <section class="gift-hero">
+            <picture class="gift-hero-background">
+                <source media="(max-width: 767px)" type="image/avif" srcset={`${HERO}-mob.avif`} />
+                <source media="(max-width: 767px)" type="image/webp" srcset={`${HERO}-mob.webp`} />
+                <source type="image/avif" srcset={`${HERO}-desk-1280.avif 1280w, ${HERO}-desk-1672.avif 1672w`} sizes="100vw" />
+                <img src={`${HERO}-desk-1672.webp`} srcset={`${HERO}-desk-1280.webp 1280w, ${HERO}-desk-1672.webp 1672w`} sizes="100vw" width="1672" height="941" alt="Bota de cuero Winston & Harry con caja de regalo y fotos de las tiendas" fetchpriority="high" />
+            </picture>
+            <div class="gift-hero-content">
+                <p class="gift-hero-kicker">Navidad 2026</p>
+                <h1>Regalos de Navidad para hombre</h1>
+                <p class="gift-hero-subtitle">Zapatos de cuero, suéteres, maletas y accesorios para regalar esta Navidad.</p>
+                <div class="gift-hero-actions">
+                    <a class="is-primary" href="#favoritos-sticky" data-bd-tab="all">Ver regalos ↓</a>
+                    <a href="/contacto">Disponible en tiendas</a>
+                </div>
+            </div>
+        </section>
+        <div class="content-wrapper">
+            <CampaignCategoryCards cards={cards} />
+            <CampaignStickyFavorites client:load giftMode={true} initialProducts={pool} initialCache={initialCache} />
+            <LookOfTheWeek initialData={lookData} />
+            <section class="gift-seo" aria-labelledby="gift-seo-title">
+                <h2 id="gift-seo-title">Ideas de regalos para hombre</h2>
+                <p>Si buscas regalos de Navidad para hombre, los zapatos de cuero son una apuesta segura: <a href="/categoria/mocasines-cuero-hombre">mocasines</a>, zapatos formales y casuales hechos para acompañarlo por años. Los suéteres y <a href="/productos/chaleco">chalecos para hombre</a> son otra opción cálida para estas fechas, fáciles de combinar con lo que ya tiene en el clóset.</p>
+                <p>Para el que viaja o trabaja todo el día, una <a href="/categoria/maletas-morrales-cuero-hombre">maleta o un morral de cuero</a> es un regalo útil y con carácter. Y si quieres un detalle, los accesorios como billeteras y cinturones permiten acertar con un menor precio sin perder calidad.</p>
+                <p>Esta lista sirve para cualquier fecha: regalos de cumpleaños para hombres, regalos de grado, aniversario, Día del Hombre, Día del Padre o Amor y Amistad. Elige con calma y, si prefieres verlo en persona, visita nuestras tiendas en Bogotá.</p>
+            </section>
+            <section class="gift-faq" aria-labelledby="gift-faq-title">
+                <h2 id="gift-faq-title">Preguntas frecuentes</h2>
+                {FAQS.map(f => (
+                    <details>
+                        <summary>{f.q}</summary>
+                        <p>{f.a}</p>
+                    </details>
+                ))}
+            </section>
+            <section class="gift-stores"><h2>Encuentra tu tienda</h2><a href="/contacto">Encuentra tu tienda →</a></section>
+        </div>
+    </main>
+    <Footer hideBlog={true} />
+    <!-- Stores Modal -->
+    <div id="stores-modal" class="stores-modal-overlay" aria-hidden="true">
+        <div class="stores-modal-container">
+            <button id="close-stores-modal" class="stores-modal-close" aria-label="Cerrar modal">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+            <div class="stores-modal-header">
+                <span class="modal-pre-title">Nuestras Ubicaciones</span>
+                <h2 class="modal-title">TIENDAS Winston & Harry</h2>
+                <p class="modal-subtitle">Visítanos en nuestras tiendas exclusivas y experimenta la maestría del cuero artesanal.</p>
+            </div>
+            <div class="stores-modal-content">
+                <div class="modal-stores-grid">
+                    {stores.map(store => (
+                        <div class="modal-store-card">
+                            <div class="modal-store-image">
+                                <img src={store.image} alt={store.name} />
+                            </div>
+                            <div class="modal-store-info">
+                                <h3 class="modal-store-name">{store.name}</h3>
+                                <div class="modal-store-details">
+                                    <div class="modal-detail-item">
+                                        <span class="modal-detail-label">Dirección</span>
+                                        <p class="modal-detail-value">{store.address}</p>
+                                    </div>
+                                    <div class="modal-detail-item">
+                                        <span class="modal-detail-label">Teléfono</span>
+                                        <a href={store.phoneUrl} class="modal-detail-value link">{store.phone}</a>
+                                    </div>
+                                    <div class="modal-detail-item">
+                                        <span class="modal-detail-label">Horarios</span>
+                                        <div class="modal-hours-list">
+                                            {store.hours.map(hour => (
+                                                <p class="modal-hour-line">{hour}</p>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="modal-store-actions">
+                                    <a href={store.mapUrl} target="_blank" rel="noopener noreferrer" class="modal-btn-map">
+                                        <span>Ver en Google Maps</span>
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5">
+                                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                                            <polyline points="15 3 21 3 21 9" />
+                                            <line x1="10" y1="14" x2="21" y2="3" />
+                                        </svg>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    </div>
+</Layout>
+
+<script is:inline>
+    function initStoresModal() {
+        const modal = document.getElementById('stores-modal');
+        const closeBtn = document.getElementById('close-stores-modal');
+
+        function openModal() {
+            if (!modal) return;
+            modal.classList.add('active');
+            modal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            if (!modal) return;
+            modal.classList.remove('active');
+            modal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+        }
+
+        if (closeBtn) {
+            closeBtn.addEventListener('click', closeModal);
+        }
+
+        if (modal) {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeModal();
+            });
+        }
+
+        // Interceptar clicks a tiendas únicamente en esta página
+        document.addEventListener('click', (e) => {
+            const target = e.target.closest('a, button');
+            if (!target) return;
+
+            const text = (target.textContent || '').toUpperCase();
+            const href = target.getAttribute('href') || '';
+
+            // Solo interceptar si es un botón de tienda y no el del menú burger, ni header, ni footer
+            if (target.classList.contains('burger-menu') || target.closest('.mobile-nav') || target.closest('.header') || target.closest('.footer')) {
+                return;
+            }
+
+            if (
+                text.includes('TIENDA') ||
+                href.includes('/tienda') ||
+                (href.includes('/contacto') && text.includes('TIENDA'))
+            ) {
+                e.preventDefault();
+                e.stopPropagation();
+                openModal();
+            }
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initStoresModal);
+    } else {
+        initStoresModal();
+    }
+    document.addEventListener('astro:page-load', initStoresModal);
+</script>
+
+<style is:global>
+    html {
+        scroll-behavior: smooth;
+    }
+
+    .content-wrapper {
+        position: relative;
+        z-index: 10;
+        background-color: var(--color-white, #ffffff);
+    }
+
+    /* Dynamic Stores Modal Styles */
+    .stores-modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(8px);
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+        padding: 2rem;
+    }
+
+    .stores-modal-overlay.active {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .stores-modal-container {
+        background-color: #ffffff;
+        width: 100%;
+        max-width: 1200px;
+        max-height: 90vh;
+        overflow-y: auto;
+        position: relative;
+        padding: 4rem 3rem 3rem;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+        transform: scale(0.95);
+        transition: transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+    }
+
+    .stores-modal-overlay.active .stores-modal-container {
+        transform: scale(1);
+    }
+
+    .stores-modal-close {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        color: #121212;
+        padding: 8px;
+        transition: opacity 0.2s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .stores-modal-close:hover {
+        opacity: 0.6;
+    }
+
+    .stores-modal-header {
+        text-align: center;
+        margin-bottom: 3rem;
+        max-width: 700px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .modal-pre-title {
+        display: block;
+        font-family: var(--font-paragraphs);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 3px;
+        color: var(--color-beige, #B1915F);
+        margin-bottom: 0.8rem;
+    }
+
+    .modal-title {
+        font-family: var(--font-titles);
+        font-size: 1.8rem;
+        color: var(--color-green, #155338);
+        text-transform: uppercase;
+        letter-spacing: 3px;
+        margin-bottom: 1rem;
+        font-weight: 700;
+    }
+
+    .modal-subtitle {
+        font-family: var(--font-paragraphs);
+        font-size: 0.85rem;
+        color: #666;
+        line-height: 1.6;
+    }
+
+    .modal-stores-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 2.5rem;
+    }
+
+    .modal-store-card {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr;
+        border: 1px solid #eee;
+        background-color: #fff;
+        overflow: hidden;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+    }
+
+    .modal-store-image {
+        height: 100%;
+        min-height: 250px;
+        overflow: hidden;
+    }
+
+    .modal-store-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .modal-store-info {
+        padding: 1.5rem 1.8rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .modal-store-name {
+        font-family: var(--font-titles);
+        font-size: 1.15rem;
+        color: var(--color-green, #155338);
+        margin-top: 0;
+        margin-bottom: 1.2rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        border-bottom: 1px solid #f0f0f0;
+        padding-bottom: 0.6rem;
+    }
+
+    .modal-store-details {
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .modal-detail-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+    }
+
+    .modal-detail-label {
+        font-family: var(--font-titles);
+        font-size: 0.6rem;
+        text-transform: uppercase;
+        color: #999;
+        letter-spacing: 1px;
+    }
+
+    .modal-detail-value {
+        font-family: var(--font-paragraphs);
+        font-size: 0.78rem;
+        color: #333;
+        line-height: 1.4;
+        margin: 0;
+    }
+
+    .modal-detail-value.link {
+        color: var(--color-green, #155338);
+        text-decoration: none;
+        transition: color 0.2s;
+        font-weight: 500;
+    }
+
+    .modal-detail-value.link:hover {
+        color: var(--color-beige, #B1915F);
+    }
+
+    .modal-hours-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+    }
+
+    .modal-hour-line {
+        font-family: var(--font-paragraphs);
+        font-size: 0.75rem;
+        color: #555;
+        margin: 0;
+    }
+
+    .modal-btn-map {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.75rem 1rem;
+        border: 1px solid #e0e0e0;
+        font-family: var(--font-titles);
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: #121212;
+        text-decoration: none;
+        transition: all 0.3s;
+    }
+
+    .modal-btn-map:hover {
+        background-color: var(--color-green, #155338);
+        color: #fff;
+        border-color: var(--color-green, #155338);
+    }
+
+    @media (max-width: 1024px) {
+        .modal-stores-grid {
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+        }
+        .stores-modal-container {
+            padding: 3rem 2rem 2rem;
+            max-width: 600px;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .modal-store-card {
+            grid-template-columns: 1fr;
+        }
+        .modal-store-image {
+            min-height: 180px;
+        }
+        .stores-modal-overlay {
+            padding: 1rem;
+        }
+        .stores-modal-container {
+            padding: 2.5rem 1.2rem 1.2rem;
+        }
+    }
+</style>
+
+<style>
+    /* El body ya compensa el cintillo; aquí solo se reserva el header fijo. */
+    .gift-main { --gift-header-height: 80px; padding-top: var(--gift-header-height); }
+    @media(max-width: 768px) { .gift-main { --gift-header-height: 64px; } }
+    .gift-hero { position: relative; overflow: hidden; min-height: calc(100svh - var(--global-banner-height, 0px) - var(--gift-header-height)); box-sizing: border-box; display: grid; align-items: center; justify-items: start; padding: 40px clamp(24px, 4vw, 64px); text-align: left; background: rgb(62, 56, 34); font-family: var(--font-paragraphs); }
+    .gift-hero-background, .gift-hero-background img { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+    .gift-hero-background img { object-fit: cover; object-position: right top; }
+    .gift-hero::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(24, 28, 14, .7) 0%, rgba(24, 28, 14, .4) 28%, rgba(24, 28, 14, 0) 46%); pointer-events: none; }
+    .gift-hero-content { position: relative; z-index: 1; width: 100%; max-width: clamp(300px, 23vw, 360px); }
+    .gift-hero-kicker { margin: 0 0 16px; color: #fff; font-size: .85rem; letter-spacing: .2em; text-transform: uppercase; }
+    .gift-hero h1 { color: #fff !important; font-family: var(--font-titles); font-size: clamp(2rem, 2.9vw, 3.2rem); line-height: 1.08; margin: 0 0 20px; }
+    .gift-hero-subtitle { max-width: 440px; margin: 0 0 24px; color: #fff; font-size: clamp(1rem, 1.4vw, 1.2rem); line-height: 1.5; }
+    .gift-hero-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 300px; }
+    .gift-hero a { display: inline-block; color: #fff; border: 1px solid #fff; padding: 13px 24px; text-decoration: none; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; text-align: center; transition: background .2s, color .2s; }
+    .gift-hero a.is-primary { background: #fff; color: var(--color-green, #155338); }
+    .gift-hero a:hover { background: #fff; color: var(--color-green, #155338); }
+    .gift-hero a.is-primary:hover { background: transparent; color: #fff; }
+    @media (min-width: 768px) and (min-aspect-ratio: 19/10) {
+        .gift-hero { background: rgb(62, 56, 34); }
+        .gift-hero-background img { left: auto; right: 0; width: auto; max-width: none; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%); mask-image: linear-gradient(90deg, transparent 0, #000 22%); }
+    }
+    /* Tablet horizontal: la foto se corre a la derecha y se funde con el paño para dejar aire al texto. */
+    @media (min-width: 768px) and (max-width: 1199px) {
+        .gift-hero-background img { left: auto; right: 0; width: 70%; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%); mask-image: linear-gradient(90deg, transparent 0, #000 18%); }
+    }
+    @media (max-width: 767px) {
+        .gift-hero { align-items: end; justify-items: center; padding: 24px 16px 84px; text-align: center; }
+        .gift-hero-background img { object-position: center top; }
+        .gift-hero::before { background: linear-gradient(0deg, rgba(24, 28, 14, .94) 0%, rgba(24, 28, 14, .8) 26%, rgba(24, 28, 14, 0) 52%); }
+        .gift-hero-content { max-width: 420px; }
+        .gift-hero-kicker { margin-bottom: 10px; font-size: .75rem; }
+        .gift-hero h1 { font-size: clamp(2rem, 9vw, 2.6rem); margin-bottom: 12px; }
+        .gift-hero-subtitle { margin: 0 auto 18px; font-size: .95rem; }
+        .gift-hero-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: none; }
+        .gift-hero a { padding: 12px 4px; font-size: .7rem; letter-spacing: .03em; white-space: nowrap; }
+    }
+    .gift-seo, .gift-stores { text-align: center; padding: 56px 24px; font-family: var(--font-paragraphs); }
+    .gift-seo h2, .gift-stores h2 { color: var(--color-green, #155338) !important; font-family: var(--font-titles); font-size: clamp(1.6rem, 3.5vw, 2.6rem); line-height: 1.2; margin: 0 0 28px; }
+    .gift-seo { max-width: 860px; margin: 0 auto; text-align: left; }
+    .gift-seo h2 { text-align: center; }
+    .gift-seo p { margin: 0 0 16px; color: #333; font-size: 1rem; line-height: 1.7; }
+    .gift-seo a { color: var(--color-green, #155338); text-decoration: underline; text-underline-offset: 3px; }
+    .gift-faq { max-width: 860px; margin: 0 auto; padding: 0 24px 56px; font-family: var(--font-paragraphs); }
+    .gift-faq h2 { color: var(--color-green, #155338) !important; font-family: var(--font-titles); font-size: clamp(1.6rem, 3.5vw, 2.6rem); line-height: 1.2; margin: 0 0 20px; text-align: center; }
+    .gift-faq details { border-bottom: 1px solid #ddd; }
+    .gift-faq summary { cursor: pointer; list-style: none; position: relative; padding: 18px 32px 18px 0; color: #222; font-size: 1.05rem; font-weight: 600; }
+    .gift-faq summary::-webkit-details-marker { display: none; }
+    .gift-faq summary::after { content: '+'; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--color-green, #155338); font-size: 1.4rem; font-weight: 400; }
+    .gift-faq details[open] summary::after { content: '–'; }
+    .gift-faq details p { margin: 0 0 18px; color: #333; font-size: 1rem; line-height: 1.7; }
+    .gift-stores { background: var(--color-white, #EFEFEF); }
+    .gift-stores a { display: inline-block; color: var(--color-green, #155338); border: 1px solid var(--color-green, #155338); padding: 12px 22px; text-decoration: none; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; }
+    .gift-stores a:hover { background: var(--color-green, #155338); color: #fff; }
+    @media(max-width: 768px) { .gift-seo, .gift-stores { padding: 40px 16px; } .gift-faq { padding: 0 16px 40px; } }
+</style>
+
+<script>
+    // Los botones del hero y del bloque por presupuesto abren la pestaña correspondiente de la sección de productos.
+    document.querySelectorAll<HTMLElement>('[data-bd-tab]').forEach(el => el.addEventListener('click', event => {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('campaign-tab-changed', { detail: { tab: el.dataset.bdTab } }));
+    }));
+</script>

@@ -60,44 +60,47 @@ test('build de vista previa: antes, en y después del límite Bogotá', () => {
     assert.equal(isBlackDaysActive(new Date('2026-11-22T23:30:00-05:00')), false);
 });
 
-test('cintillo: rutas de preview, reloj de campaña, DEV y View Transitions', () => {
+test('cintillo: rutas de preview, reloj de Black Days y Navidad, y View Transitions', () => {
     const source = readFileSync(new URL('../src/components/GlobalBanner.astro', import.meta.url), 'utf8');
     const script = source.match(/<script is:inline[^>]*>([\s\S]*?)<\/script>/)[1];
     const start = Date.parse('2026-11-23T00:00:00-05:00');
     const end = Date.parse('2026-12-01T00:00:00-05:00');
-    for (const [preview, dev, now, path, expected] of [
-        [true, false, start - 1000, '/black-days', true],
-        [true, false, end, '/black-days/', true],
-        [true, false, start, '/', false],
-        [false, false, start - 1, '/', false],
-        [false, false, start, '/', true],
-        [false, false, end - 1, '/', true],
-        [false, false, end, '/', false],
-        [true, true, end, '/', true],
+    const xmasStart = Date.parse('2026-12-01T00:00:00-05:00');
+    const xmasEnd = Date.parse('2026-12-25T00:00:00-05:00');
+    const classList = target => ({ toggle: (name, value) => { target[name] = value; } });
+    for (const [preview, now, path, expected, xmas] of [
+        [true, start - 1000, '/black-days', true, false],
+        [true, end, '/black-days/', true, false],
+        [true, start, '/', false, false],
+        [false, start - 1, '/', false, false],
+        [false, start, '/', true, false],
+        [false, end - 1, '/', true, false],
+        [false, end, '/', false, true],
+        [false, xmasEnd - 1, '/', false, true],
+        [false, xmasEnd, '/', false, false],
     ]) {
-        let active;
+        const root = {};
         const events = {};
         const location = { pathname: path };
         runInNewContext(script, {
-            start, end, preview, dev, enabled: true, location,
+            start, end, preview, enabled: true, xmasStart, xmasEnd, xmasEnabled: true, location,
             Date: { now: () => now }, clearTimeout() {}, setTimeout() {},
             window: { addEventListener() {} },
             document: {
-                documentElement: { classList: { toggle: (_, value) => { active = value; } } },
+                documentElement: { classList: classList(root) },
                 addEventListener: (name, callback) => { events[name] = callback; },
             },
         });
-        assert.equal(active, expected);
-        if (preview && !dev) {
+        assert.equal(root['black-days-active'], expected, `black ${now} ${path}`);
+        assert.equal(root['navidad-active'], xmas, `navidad ${now} ${path}`);
+        if (preview) {
             for (const pathname of ['/black-days', '/']) {
-                let incoming;
-                events['astro:before-swap']({ to: { pathname }, newDocument: {
-                    documentElement: { classList: { toggle: (_, value) => { incoming = value; } } },
-                } });
-                assert.equal(incoming, pathname === '/black-days');
+                const incoming = {};
+                events['astro:before-swap']({ to: { pathname }, newDocument: { documentElement: { classList: classList(incoming) } } });
+                assert.equal(incoming['black-days-active'], pathname === '/black-days');
                 location.pathname = pathname;
                 events['astro:page-load']();
-                assert.equal(active, pathname === '/black-days');
+                assert.equal(root['black-days-active'], pathname === '/black-days');
             }
         }
     }

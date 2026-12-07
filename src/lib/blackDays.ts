@@ -25,7 +25,7 @@ export function isSweaterEscalera(item: BlackUnit): boolean {
 }
 
 export function isBlackDaysActive(now = new Date()): boolean {
-    if ((import.meta as any).env?.DEV) return true;
+    // Sin forzar en local: la campaña terminó y dev debe verse como producción.
     return now.getTime() >= Date.parse(BLACK_DAYS_START)
         && now.getTime() < Date.parse(BLACK_DAYS_END) + 1000;
 }

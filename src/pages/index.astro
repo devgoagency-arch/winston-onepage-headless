@@ -5,6 +5,7 @@ import Hero from "../components/Hero.astro";
 import HeroPromo from "../components/HeroPromo.astro";
 import HomeHero from "../components/home/HomeHero.astro";
 import BlackDaysHomeHero from "../components/home/BlackDaysHomeHero.astro";
+import NavidadHomeHero from "../components/home/NavidadHomeHero.astro";
 import BlackDaysPopup from "../components/home/BlackDaysPopup.astro";
 import SplitBanners from "../components/home/SplitBanners.astro";
 import ScrollRevealBanner from "../components/ScrollRevealBanner.astro";
@@ -61,7 +62,7 @@ const banner = await getHomeBanner();
 
 	<main>
 		<!-- Banner dinámico desde WordPress CPT home_banner -->
-		<!-- Del 23 al 30 de nov el hero normal se oculta y entra el de Black Days (reglas en GlobalBanner.astro) -->
+		<!-- En campaña (Black Days o Navidad) el hero normal se oculta y entra el de la campaña (reglas en GlobalBanner.astro) -->
 		<div class="home-hero-slot">
 			<HomeHero
 				image_desktop={banner.hero.image_desktop}
@@ -78,6 +79,7 @@ const banner = await getHomeBanner();
 			/>
 		</div>
 		<BlackDaysHomeHero />
+		<NavidadHomeHero />
 
 		<!-- Backup (descomentar para volver al banner anterior) -->
 		<!-- <HeroPromo /> -->

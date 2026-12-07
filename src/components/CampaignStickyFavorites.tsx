@@ -48,6 +48,23 @@ const CATEGORIES = [
     { id: '249', name: 'Ropa', shortName: 'Ropa', slug: 'ropa-hombre-colombia' }
 ];
 
+// Landing de regalos (giftMode): los botones son por presupuesto; la categoría va en un desplegable (y en las tarjetas de arriba) y se combinan.
+const GIFT_CATEGORIES: { id: string; name: string; shortName: string; slug: string }[] = [
+    { id: 'all', name: 'Todos los regalos', shortName: 'Todos', slug: 'tienda' },
+    { id: '63', name: 'Zapatos', shortName: 'Zapatos', slug: 'zapatos-cuero-hombre' },
+    { id: '955', name: 'Suéteres y Chalecos', shortName: 'Suéteres', slug: 'sueteres-chalecos-hombre' },
+    { id: '190', name: 'Maletas', shortName: 'Maletas', slug: 'maletas-morrales-cuero-hombre' },
+    { id: '126', name: 'Accesorios', shortName: 'Accesorios', slug: 'accesorios-hombre' },
+    { id: '249', name: 'Ropa', shortName: 'Ropa', slug: 'ropa-hombre-colombia' },
+];
+const GIFT_BUDGETS = [
+    { id: 'todos', label: 'Todos', min: 0, max: Infinity },
+    { id: 'precio-200', label: 'Menos de $200K', min: 0, max: 199999 },
+    { id: 'precio-350', label: '$200K – $350K', min: 200000, max: 349999 },
+    { id: 'precio-500', label: '$350K – $500K', min: 350000, max: 499999 },
+    { id: 'precio-mas', label: 'Más de $500K', min: 500000, max: Infinity },
+];
+
 const SORT_OPTIONS = [
   { key: "destacado", label: "Destacado" },
   { key: "precio_asc", label: "Menor a mayor precio" },
@@ -96,13 +113,18 @@ function getProductMainCategoryOrderIndex(product: any): number {
 export default function CampaignStickyFavorites({ 
   initialProducts = [], 
   initialCache = null,
-  blackDays = false
+  blackDays = false,
+  giftMode = false
 }: { 
   blackDays?: boolean;
+  giftMode?: boolean;
   initialProducts?: Product[]; 
   initialCache?: Record<string | number, Product[]> | null;
 }) {
-  const campaignCategories = blackDays ? [
+  // En giftMode, 'Todos' no pide nada a la red: su lista ya viene en initialCache (el mismo pool del servidor).
+  const isGiftPriceTab = (id: string | number) => giftMode && String(id) === 'all';
+  const giftBudgetOf = (tab: string) => (giftMode ? GIFT_BUDGETS.find(b => b.id === tab && b.id !== 'todos') : undefined);
+  const campaignCategories = giftMode ? GIFT_CATEGORIES : blackDays ? [
     { id: 'sale', name: 'Hasta 70 % off', shortName: 'Hasta 70 % off', slug: 'tienda', maxPrice: undefined },
     { id: '63', name: 'Zapatos', shortName: 'Zapatos', slug: 'zapatos-cuero-hombre', maxPrice: undefined },
     CATEGORIES[5], CATEGORIES[4],
@@ -155,6 +177,7 @@ export default function CampaignStickyFavorites({
   const [selectedTallas, setSelectedTallas] = useState<string[]>([]);
   const [selectedSubcats, setSelectedSubcats] = useState<string[]>([]);
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 99999999]);
+  const [budget, setBudget] = useState(GIFT_BUDGETS[0]);
   const [localPriceRange, setLocalPriceRange] = useState<[string, string]>(['', '']);
   const [sort, setSort] = useState(SORT_OPTIONS[0]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -351,7 +374,7 @@ export default function CampaignStickyFavorites({
         setError(null);
 
         const results = await Promise.all(
-          campaignCategories.map(async (cat) => {
+          campaignCategories.filter(cat => !isGiftPriceTab(cat.id)).map(async (cat) => {
             // 1. Intentar cargar el JSON estático si no es la categoría especial de precios
             let data: Product[] = [];
             let jsonSuccess = false;
@@ -480,14 +503,17 @@ export default function CampaignStickyFavorites({
     const normalize = (str: string) =>
       str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const normalizedTab = tabAlias(normalize(initialTab));
+    // Regalos: ?campaigntab=precio-200 fija el presupuesto y abre "Todos".
+    const urlBudget = giftBudgetOf(normalizedTab);
 
-    const matchedCategory = campaignCategories.find(cat =>
+    const matchedCategory = urlBudget ? campaignCategories[0] : campaignCategories.find(cat =>
       normalize(cat.shortName) === normalizedTab ||
       normalize(cat.name).includes(normalizedTab) ||
       normalize(cat.id) === normalizedTab
     );
     if (matchedCategory) {
       activateCategoryTab(matchedCategory);
+      if (urlBudget) setBudget(urlBudget);
     }
   }, []);
 
@@ -502,8 +528,9 @@ export default function CampaignStickyFavorites({
         str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
       const normalizedTab = tabAlias(normalize(tabName));
+      const tabBudget = giftBudgetOf(normalizedTab);
 
-      const matchedCategory = campaignCategories.find(cat =>
+      const matchedCategory = tabBudget ? campaignCategories[0] : campaignCategories.find(cat =>
         normalize(cat.shortName) === normalizedTab ||
         normalize(cat.name).includes(normalizedTab) ||
         normalize(cat.id) === normalizedTab
@@ -511,6 +538,7 @@ export default function CampaignStickyFavorites({
 
       if (matchedCategory) {
         activateCategoryTab(matchedCategory);
+        if (tabBudget) setBudget(tabBudget);
 
         // Smooth scroll to the sticky filters section with offset
         setTimeout(() => {
@@ -542,7 +570,7 @@ export default function CampaignStickyFavorites({
       setError(null);
 
       const cat = campaignCategories.find(c => String(c.id) === String(categoryId));
-      if (!cat) return;
+      if (!cat || isGiftPriceTab(cat.id)) return;
 
       let data: Product[] = [];
       let jsonSuccess = false;
@@ -722,6 +750,7 @@ export default function CampaignStickyFavorites({
     setSelectedSubcats([]);
     setPriceRange([0, 99999999]);
     setLocalPriceRange(['', '']);
+    setBudget(GIFT_BUDGETS[0]);
     setVisibleCount(12);
   };
 
@@ -769,7 +798,7 @@ export default function CampaignStickyFavorites({
       const rawPrice = p?.prices?.sale_price || p?.prices?.price || p?.prices?.regular_price || "0";
       const match = rawPrice.toString().replace(/,/g, '').match(/\d+(\.\d+)?/);
       const price = match ? Math.floor(parseFloat(match[0])) : 0;
-      return price >= priceRange[0] && price <= priceRange[1];
+      return price >= priceRange[0] && price <= priceRange[1] && (!giftMode || (price >= budget.min && price <= budget.max));
     });
 
     // 4. Ordenar Productos
@@ -811,7 +840,7 @@ export default function CampaignStickyFavorites({
 
     console.log('productos filtrados:', result.length);
     return result;
-  }, [products, selectedSubcats, selectedColors, selectedTallas, priceRange, sort, activeCategory.id, blackDays]);
+  }, [products, selectedSubcats, selectedColors, selectedTallas, priceRange, budget, sort, activeCategory.id, blackDays]);
 
   const displayedProducts = filteredAndSortedProducts.slice(0, visibleCount);
 
@@ -829,17 +858,25 @@ export default function CampaignStickyFavorites({
       <div className="container-full">
         <div className="section-title">
           <span className="subtitle">SELECCIÓN EXCLUSIVA</span>
-          <h2>{blackDays ? 'BLACK DAYS' : 'REGALOS PARA PAPÁ'}</h2>
+          <h2>{giftMode ? 'TODOS LOS REGALOS' : blackDays ? 'BLACK DAYS' : 'REGALOS PARA PAPÁ'}</h2>
           <p className="description">
-            {blackDays ? 'Hasta 70 % off y Arma tu Black en los productos sin descuento.' : 'Encuentra el regalo perfecto para él. Hemos seleccionado nuestros mejores artículos de cuero, zapatos y accesorios para celebrar su día'}
+            {giftMode ? 'Zapatos de cuero, suéteres, maletas y accesorios para regalar esta Navidad. Elige por presupuesto o por categoría.' : blackDays ? 'Hasta 70 % off y Arma tu Black en los productos sin descuento.' : 'Encuentra el regalo perfecto para él. Hemos seleccionado nuestros mejores artículos de cuero, zapatos y accesorios para celebrar su día'}
           </p>
         </div>
 
         {blackDays && <div className="arma-strip-wrap"><ArmaTuBlackStrip tab={String(activeCategory.id)} onGoArma={() => handleCategoryChange(campaignCategories.find(c => String(c.id) === '249') || campaignCategories[1])} /></div>}
 
-        <div className={`category-filters-wrapper ${isHeaderHidden ? 'is-hidden-top' : ''}`}>
+        <div className={`category-filters-wrapper ${isHeaderHidden ? 'is-hidden-top' : ''} ${giftMode ? 'gift-mode' : ''}`}>
           <div className="category-filters">
-            {campaignCategories.map((cat) => (
+            {giftMode ? GIFT_BUDGETS.map((b) => (
+              <button
+                key={b.id}
+                className={`filter-btn ${budget.id === b.id ? 'active' : ''}`}
+                onClick={() => { setBudget(b); setVisibleCount(12); }}
+              >
+                {b.label}
+              </button>
+            )) : campaignCategories.map((cat) => (
               <button
                 key={cat.id}
                 className={`filter-btn ${activeCategory.id === cat.id ? 'active' : ''}`}
@@ -861,6 +898,17 @@ export default function CampaignStickyFavorites({
             </div>
 
             <div className="filter-right">
+              {giftMode && (
+                <label className="budget-select">
+                  <select
+                    aria-label="Categoría"
+                    value={String(activeCategory.id)}
+                    onChange={(e) => { const cat = campaignCategories.find(c => String(c.id) === e.target.value); if (cat) handleCategoryChange(cat as typeof CATEGORIES[0]); }}
+                  >
+                    {campaignCategories.map(c => <option key={c.id} value={String(c.id)}>{c.id === 'all' ? 'Categoría' : c.shortName}</option>)}
+                  </select>
+                </label>
+              )}
               <div className="sort-dropdown">
                 <span className="sort-label">Ordenar por: {sort.label}</span>
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="1.5" fill="none">
@@ -1218,6 +1266,49 @@ export default function CampaignStickyFavorites({
           border-color: var(--color-beige, #B1915F);
           transform: translateY(-2px);
           box-shadow: 0 6px 12px rgba(177, 145, 95, 0.2);
+        }
+
+        .budget-select select {
+          appearance: none;
+          border: 1px solid var(--color-green, #155338);
+          background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23155338' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 0.7rem center;
+          color: var(--color-green, #155338);
+          font-family: var(--font-paragraphs, sans-serif);
+          font-size: 0.8rem;
+          padding: 0.55rem 2rem 0.55rem 0.8rem;
+          cursor: pointer;
+          border-radius: 0;
+        }
+        @media (max-width: 768px) {
+          /* Navidad: una sola fila deslizable de categorías y barra compacta, para que lo fijo no tape la mitad de la pantalla */
+          .gift-mode.category-filters-wrapper { padding: 0.6rem 0; margin-bottom: 1rem; }
+          .gift-mode .category-filters {
+            display: flex;
+            flex-wrap: nowrap;
+            justify-content: flex-start;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+            gap: 0.5rem;
+            padding: 0 1rem;
+          }
+          .gift-mode .category-filters::-webkit-scrollbar { display: none; }
+          .gift-mode .filter-btn {
+            flex: 0 0 auto;
+            width: auto;
+            max-width: none;
+            padding: 0.55rem 0.9rem;
+            font-size: 0.7rem;
+            border-radius: 999px;
+          }
+          .gift-mode .filter-bar { padding: 0.6rem 1rem 0; margin-top: 0.6rem; }
+          .gift-mode .filter-left { display: none; }
+          .gift-mode .filter-right { gap: 0.5rem; }
+          .gift-mode .budget-select { flex: 1 1 0; min-width: 0; display: block; }
+          .gift-mode .budget-select select { width: 100%; font-size: 0.75rem; padding-left: 0.6rem; }
+          .gift-mode .sort-dropdown { width: auto; flex: 1 1 0; min-width: 0; }
+          .gift-mode .sort-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .gift-mode .open-filter-drawer-btn { width: auto; flex: 0 0 auto; }
         }
 
         /* Estilos de Barra de Filtros */

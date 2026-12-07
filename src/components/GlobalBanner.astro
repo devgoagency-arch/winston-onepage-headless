@@ -1,44 +1,60 @@
 ---
-import { CAMPANA_BLACK_DAYS } from '../config/campaign';
+import { CAMPANA_BLACK_DAYS, CAMPANA_NAVIDAD } from '../config/campaign';
 import { isBlackDaysActive, isBlackDaysPreviewBuild } from '../lib/blackDays';
 interface Props { clockOnly?: boolean }
 const { clockOnly = false } = Astro.props;
 const start = Date.parse(CAMPANA_BLACK_DAYS.fecha_inicio);
 const end = Date.parse(CAMPANA_BLACK_DAYS.fecha_fin) + 1000;
 const enabled = CAMPANA_BLACK_DAYS.activa;
-const dev = import.meta.env.DEV;
+// Navidad (lista de regalos). En local también se rige por el reloj, igual que producción.
+const xmasStart = Date.parse(CAMPANA_NAVIDAD.fecha_inicio);
+const xmasEnd = Date.parse(CAMPANA_NAVIDAD.fecha_fin) + 1000;
+const xmasEnabled = CAMPANA_NAVIDAD.activa;
 const preview = isBlackDaysPreviewBuild();
-const activeAtBuild = dev || (preview ? Astro.url.pathname.startsWith('/black-days') : enabled && isBlackDaysActive());
+const activeAtBuild = preview ? Astro.url.pathname.startsWith('/black-days') : enabled && isBlackDaysActive();
+const now = Date.now();
+const xmasAtBuild = !activeAtBuild && xmasEnabled && now >= xmasStart && now < xmasEnd;
 ---
 {clockOnly ? (
-    <script is:inline define:vars={{ start, end, enabled, dev, preview }}>
+    <script is:inline define:vars={{ start, end, enabled, preview, xmasStart, xmasEnd, xmasEnabled }}>
         // Ejecutado en head antes del primer pintado: sin salto por hidratación.
         (() => {
             let timer;
-            const isActive = pathname => dev || (preview ? pathname.startsWith('/black-days') : enabled && Date.now() >= start && Date.now() < end);
+            const isActive = pathname => preview ? pathname.startsWith('/black-days') : enabled && Date.now() >= start && Date.now() < end;
+            // Black Days tiene prioridad si las fechas llegaran a cruzarse.
+            const isXmas = pathname => !isActive(pathname) && xmasEnabled && Date.now() >= xmasStart && Date.now() < xmasEnd;
+            const apply = (root, pathname) => {
+                root.classList.toggle('black-days-active', isActive(pathname));
+                root.classList.toggle('navidad-active', isXmas(pathname));
+            };
             const sync = () => {
                 clearTimeout(timer);
                 const now = Date.now();
-                document.documentElement.classList.toggle('black-days-active', isActive(location.pathname));
-                const boundary = [start, end].find(t => t > now);
-                if (!preview && !dev && boundary) timer = setTimeout(sync, Math.min(boundary - now, 2147483647));
+                apply(document.documentElement, location.pathname);
+                const boundary = [start, end, xmasStart, xmasEnd].filter(t => t > now).sort((a, b) => a - b)[0];
+                if (!preview && boundary) timer = setTimeout(sync, Math.min(boundary - now, 2147483647));
             };
             sync();
             window.addEventListener('focus', sync);
             document.addEventListener('visibilitychange', sync);
             document.addEventListener('astro:page-load', sync);
             // Preparar el documento entrante antes del swap evita un frame con otra altura.
-            document.addEventListener('astro:before-swap', event => {
-                event.newDocument.documentElement.classList.toggle('black-days-active', isActive(event.to.pathname));
-            });
+            document.addEventListener('astro:before-swap', event => apply(event.newDocument.documentElement, event.to.pathname));
         })();
     </script>
 ) : (
-    <a class="cintillo-global" data-active-at-build={activeAtBuild} href="/black-days">
-        <span class="desktop-only">🖤 Black Days · hasta 70 % off en zapatos + Arma tu Black · 23 al 30 nov</span>
-        <span class="mobile-only">🖤 Black Days · hasta 70 %</span>
-        <span class="cintillo-cta">Ver Black Days →</span>
-    </a>
+    <>
+        <a class="cintillo-global cintillo-black" data-active-at-build={activeAtBuild} href="/black-days">
+            <span class="desktop-only">🖤 Black Days · hasta 70 % off en zapatos + Arma tu Black · 23 al 30 nov</span>
+            <span class="mobile-only">🖤 Black Days · hasta 70 %</span>
+            <span class="cintillo-cta">Ver Black Days →</span>
+        </a>
+        <a class="cintillo-global cintillo-navidad" data-active-at-build={xmasAtBuild} href="/regalos-para-hombre">
+            <span class="desktop-only">🎁 Lista de regalos de Navidad · zapatos de cuero, suéteres, maletas y accesorios</span>
+            <span class="mobile-only">🎁 Lista de regalos de Navidad</span>
+            <span class="cintillo-cta">Ver regalos →</span>
+        </a>
+    </>
 )}
 <style is:global>
     /* Piezas Black Days del resto del sitio: solo existen con la ventana activa (misma clase del cintillo). */
@@ -50,23 +66,25 @@ const activeAtBuild = dev || (preview ? Astro.url.pathname.startsWith('/black-da
         .black-chip-info { margin-top: 6.9px; padding: 3.45px 9.2px; font-size: 12.65px; }
         .black-price-note { margin-top: 2.3px; font-size: 13.8px; }
     }
-    .black-days-active .home-hero-slot { display: none; }
+    .black-days-active .home-hero-slot, .navidad-active .home-hero-slot { display: none; }
+    :root:not(.navidad-active) .nav-home-hero { display: none !important; }
     .black-chip { background: #000; color: #D4A853; border: 1px solid #D4A853; }
     .black-pdp-note { margin: 12px 0 0; padding: 10px 12px; background: #000; color: #fff; font-family: var(--font-paragraphs); font-size: 13px; line-height: 1.5; }
     .black-pdp-note strong, .black-pdp-note a { color: #D4A853; }
     .black-menu-link { display: inline-block; background: #000; color: #D4A853 !important; padding: 6px 12px; letter-spacing: .08em; }
     :root { --global-banner-height: 0px; }
-    :root.black-days-active { --global-banner-height: 44px; }
-    .black-days-active .header { top: var(--global-banner-height, 0px) !important; }
-    .black-days-active body { padding-top: var(--global-banner-height, 0px); }
+    :root.black-days-active, :root.navidad-active { --global-banner-height: 44px; }
+    :is(.black-days-active, .navidad-active) .header { top: var(--global-banner-height, 0px) !important; }
+    :is(.black-days-active, .navidad-active) body { padding-top: var(--global-banner-height, 0px); }
     .cintillo-global { display: none; position: fixed; top: 0; left: 0; width: 100%; height: var(--global-banner-height); z-index: 2000; background: #000; color: #fff; align-items: center; justify-content: center; gap: 20px; font-family: var(--font-paragraphs); font-size: 13px; }
-    .black-days-active .cintillo-global { display: flex; }
+    .black-days-active .cintillo-black, .navidad-active .cintillo-navidad { display: flex; }
+    .cintillo-navidad { background: var(--color-green, #155338); }
     .cintillo-global { color: #fff; text-decoration: none; cursor: pointer; }
     .cintillo-cta { color: #D4A853; white-space: nowrap; }
     .cintillo-global:hover .cintillo-cta, .cintillo-global:focus-visible .cintillo-cta { text-decoration: underline; }
     .cintillo-global .mobile-only { display: none; }
     @media (max-width: 768px) {
-        :root.black-days-active { --global-banner-height: 34px; }
+        :root.black-days-active, :root.navidad-active { --global-banner-height: 34px; }
         .cintillo-global { gap: 10px; font-size: 11px; }
         .cintillo-global .desktop-only { display: none; }
         .cintillo-global .mobile-only { display: inline; }

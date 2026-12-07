@@ -1,0 +1,64 @@
+---
+// Hero de la home en Navidad: lleva a la lista de regalos. Siempre está en el HTML pero solo se ve
+// con la clase `navidad-active` del <html> (la misma del cintillo); reglas en GlobalBanner.astro.
+import { CAMPANA_NAVIDAD } from '../../config/campaign';
+const IMG = '/images/navidad/regalos-navidad';
+// En fechas de campaña es la imagen principal de la home: carga prioritaria. Fuera de fechas, diferida (está oculta).
+const now = Date.now();
+const live = CAMPANA_NAVIDAD.activa && now >= Date.parse(CAMPANA_NAVIDAD.fecha_inicio) && now <= Date.parse(CAMPANA_NAVIDAD.fecha_fin);
+---
+<section class="nav-home-hero" aria-label="Regalos de Navidad para hombre">
+    <a class="nav-home-link" href="/regalos-para-hombre" tabindex="-1" aria-hidden="true">
+        <picture class="nav-home-bg">
+            <source media="(max-width: 767px)" type="image/avif" srcset={`${IMG}-mob.avif`} />
+            <source media="(max-width: 767px)" type="image/webp" srcset={`${IMG}-mob.webp`} />
+            <source type="image/avif" srcset={`${IMG}-desk-1280.avif 1280w, ${IMG}-desk-1672.avif 1672w`} sizes="100vw" />
+            <img src={`${IMG}-desk-1672.webp`} srcset={`${IMG}-desk-1280.webp 1280w, ${IMG}-desk-1672.webp 1672w`} sizes="100vw" width="1672" height="941" alt="" loading={live ? "eager" : "lazy"} fetchpriority={live ? "high" : "auto"} />
+        </picture>
+    </a>
+    <div class="nav-home-content">
+        <p class="nav-home-kicker">Navidad 2026</p>
+        <h2 class="nav-home-title">Regalos de Navidad para hombre</h2>
+        <p class="nav-home-sub">Zapatos de cuero, suéteres, maletas y accesorios para regalar esta Navidad.</p>
+        <div class="nav-home-ctas">
+            <a class="nav-home-cta is-primary" href="/regalos-para-hombre">Ver regalos</a>
+            <a class="nav-home-cta" href="/regalos-para-hombre?campaigntab=precio-200#favoritos-sticky">Menos de $200K</a>
+        </div>
+    </div>
+</section>
+
+<style>
+    .nav-home-hero { position: relative; overflow: hidden; display: grid; align-items: center; justify-items: start; box-sizing: border-box; margin-top: 90px; min-height: calc(100svh - 90px - var(--global-banner-height, 0px)); padding: 40px clamp(24px, 4vw, 64px); background: rgb(62, 56, 34); font-family: var(--font-paragraphs); }
+    .nav-home-link { position: absolute; inset: 0; z-index: 0; }
+    .nav-home-bg, .nav-home-bg img { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .nav-home-bg img { object-fit: cover; object-position: right top; }
+    .nav-home-hero::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(24, 28, 14, .7) 0%, rgba(24, 28, 14, .4) 28%, rgba(24, 28, 14, 0) 46%); pointer-events: none; }
+    .nav-home-content { position: relative; z-index: 2; width: 100%; max-width: clamp(300px, 23vw, 360px); }
+    .nav-home-kicker { margin: 0 0 16px; color: #fff; font-size: .85rem; letter-spacing: .2em; text-transform: uppercase; }
+    .nav-home-title { margin: 0 0 20px; color: #fff; font-family: var(--font-titles); font-size: clamp(2rem, 2.9vw, 3.2rem); font-weight: 400; line-height: 1.08; }
+    .nav-home-sub { max-width: 440px; margin: 0 0 24px; color: #fff; font-size: clamp(1rem, 1.4vw, 1.2rem); line-height: 1.5; }
+    .nav-home-ctas { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 300px; }
+    .nav-home-cta { display: inline-block; padding: 13px 24px; border: 1px solid #fff; color: #fff; text-decoration: none; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; text-align: center; transition: background .2s, color .2s; }
+    .nav-home-cta.is-primary { background: #fff; color: var(--color-green, #155338); }
+    .nav-home-cta:hover, .nav-home-cta:focus-visible { background: #fff; color: var(--color-green, #155338); }
+    .nav-home-cta.is-primary:hover, .nav-home-cta.is-primary:focus-visible { background: transparent; color: #fff; }
+    /* Pantallas muy anchas: la foto se ajusta al alto y se funde con el paño, sin cortar suéter ni caja. */
+    @media (min-width: 768px) and (min-aspect-ratio: 19/10) {
+        .nav-home-bg img { left: auto; right: 0; width: auto; max-width: none; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%); mask-image: linear-gradient(90deg, transparent 0, #000 22%); }
+    }
+    /* Tablet horizontal: la foto se corre a la derecha y se funde con el paño para dejar aire al texto. */
+    @media (min-width: 768px) and (max-width: 1199px) {
+        .nav-home-bg img { left: auto; right: 0; width: 70%; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%); mask-image: linear-gradient(90deg, transparent 0, #000 18%); }
+    }
+    @media (max-width: 767px) {
+        .nav-home-hero { align-items: end; justify-items: center; margin-top: 65px; min-height: calc(100svh - 65px - var(--global-banner-height, 0px)); padding: 24px 16px 84px; text-align: center; }
+        .nav-home-bg img { object-position: center top; }
+        .nav-home-hero::before { background: linear-gradient(0deg, rgba(24, 28, 14, .94) 0%, rgba(24, 28, 14, .8) 26%, rgba(24, 28, 14, 0) 52%); }
+        .nav-home-content { max-width: 420px; }
+        .nav-home-kicker { margin-bottom: 10px; font-size: .75rem; }
+        .nav-home-title { font-size: clamp(2rem, 9vw, 2.6rem); margin-bottom: 12px; }
+        .nav-home-sub { margin: 0 auto 18px; font-size: .95rem; }
+        .nav-home-ctas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: none; }
+        .nav-home-cta { padding: 12px 4px; font-size: .72rem; letter-spacing: .04em; white-space: nowrap; }
+    }
+</style>
