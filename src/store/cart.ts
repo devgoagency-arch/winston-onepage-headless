@@ -129,6 +129,7 @@ export interface AddGiftCardInput {
     amount: number;
     isCustomAmount: boolean;
     image: string;
+    quantity?: number;
 }
 
 export function buildGiftCardCartKey(productId: number, variationId: number, isCustomAmount: boolean, amount: number): string {
@@ -139,12 +140,13 @@ export function buildGiftCardCartKey(productId: number, variationId: number, isC
     return `gc-${productId}-${variationId}`;
 }
 
-export function addGiftCardToCart({ product, variationId, amount, isCustomAmount, image }: AddGiftCardInput) {
+export function addGiftCardToCart({ product, variationId, amount, isCustomAmount, image, quantity = 1 }: AddGiftCardInput) {
     try {
+        const qty = Math.max(1, Math.floor(Number(quantity) || 1));
         const cleanAmount = Math.round(Number(amount) || 0);
         if (!(cleanAmount > 0)) {
             console.error('[Cart Store] Monto de bono inválido:', amount);
-            return;
+            return false;
         }
         const productId = Number(product?.id) || GIFT_CARD_PRODUCT_ID;
         const varId = Number(variationId);
@@ -160,13 +162,23 @@ export function addGiftCardToCart({ product, variationId, amount, isCustomAmount
             tags: [],
             color: null,
             size: null,
-            quantity: 1, // Cantidad fija 1 (v1)
+            quantity: qty,
             image: image || product?.images?.[0]?.src || '',
             slug: product?.slug || GIFT_CARD_SLUG,
             is_gift_card: true,
             ...(isCustomAmount ? { whbr_amount: cleanAmount } : {}),
             categories: product?.categories || [],
         };
+
+        const existingRaw = cartItems.get()[itemKey];
+        if (existingRaw) {
+            try {
+                const existing = JSON.parse(existingRaw) as CartItem;
+                item.quantity = (Number(existing.quantity) || 0) + qty;
+            } catch (e) {
+                // Línea corrupta: se reemplaza por la nueva
+            }
+        }
 
         cartItems.setKey(itemKey, JSON.stringify(item));
         isCartOpen.set(true);
@@ -178,12 +190,12 @@ export function addGiftCardToCart({ product, variationId, amount, isCustomAmount
                 event: 'add_to_cart',
                 ecommerce: {
                     currency: 'COP',
-                    value: cleanAmount,
+                    value: cleanAmount * qty,
                     items: [{
                         item_id: String(varId),
                         item_name: 'Bono de regalo',
                         price: cleanAmount,
-                        quantity: 1,
+                        quantity: qty,
                     }],
                 },
             });
@@ -192,12 +204,14 @@ export function addGiftCardToCart({ product, variationId, amount, isCustomAmount
                 content_name: 'Bono de regalo',
                 content_ids: [String(varId)],
                 content_type: 'product',
-                value: cleanAmount,
+                value: cleanAmount * qty,
                 currency: 'COP',
             });
         }
+        return true;
     } catch (error) {
         console.error('[Cart Store] Error fatal en addGiftCardToCart:', error);
+        return false;
     }
 }
 

@@ -1,5 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { addGiftCardToCart } from '../store/cart';
+import { redirectToCheckout } from '../utils/checkout';
+import { PRODUCT_DETAIL_CSS } from './productDetailStyles';
 import {
   DEFAULT_GIFT_CARD_CONFIG,
   GIFT_CARD_COVER,
@@ -62,6 +64,43 @@ export default function GiftCardDetail({ initialProduct }: Props) {
   const [selectedFixed, setSelectedFixed] = useState<FixedOption | null>(null);
   const [customInput, setCustomInput] = useState('');
   const [customTouched, setCustomTouched] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [showStickyBar, setShowStickyBar] = useState(false);
+  const selectorsRef = useRef<HTMLDivElement>(null);
+
+  // Favoritos: mismo almacenamiento que ProductDetail (wh_favorites)
+  useEffect(() => {
+    try {
+      const favorites = JSON.parse(localStorage.getItem('wh_favorites') || '[]');
+      setIsFavorite(favorites.some((fav: any) => fav.id === initialProduct.id));
+    } catch {
+      setIsFavorite(false);
+    }
+  }, [initialProduct.id]);
+
+  const toggleFavorite = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const favorites = JSON.parse(localStorage.getItem('wh_favorites') || '[]');
+    const newFavorites = isFavorite
+      ? favorites.filter((fav: any) => fav.id !== initialProduct.id)
+      : [...favorites, initialProduct];
+    localStorage.setItem('wh_favorites', JSON.stringify(newFavorites));
+    setIsFavorite(!isFavorite);
+    window.dispatchEvent(new Event('storage'));
+  };
+
+  // Mostrar la barra inferior cuando el selector de monto sale del viewport
+  useEffect(() => {
+    const node = selectorsRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setShowStickyBar(!entry.isIntersecting),
+      { threshold: 0 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   // Refrescar configuración pública desde WordPress con fallback silencioso al config por defecto
   useEffect(() => {
@@ -240,7 +279,7 @@ export default function GiftCardDetail({ initialProduct }: Props) {
   };
 
   const handleAddToCart = () => {
-    if (!canAddToCart) return;
+    if (!canAddToCart) return false;
 
     if (selectedMode === 'fixed' && selectedFixed) {
       addGiftCardToCart({
@@ -249,8 +288,9 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         amount: selectedFixed.amount,
         isCustomAmount: false,
         image: mainImage,
+        quantity,
       });
-      return;
+      return true;
     }
 
     if (selectedMode === 'custom' && customValidation.valid) {
@@ -260,423 +300,351 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         amount: customValidation.amount,
         isCustomAmount: true,
         image: mainImage,
+        quantity,
       });
+      return true;
     }
+
+    return false;
+  };
+
+  const hasSelection = canAddToCart && activeAmount !== null;
+  const productName = initialProduct?.name || 'Bono de regalo';
+  const hasDescription = Boolean(initialProduct?.description && initialProduct.description.trim());
+
+  const scrollToSelectors = () => {
+    selectorsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   return (
-    <div className="gc-detail">
-      <div className="gc-split">
-        {/* Columna izquierda: imagen del bono */}
-        <div className="gc-gallery-col">
-          <div className="gc-image-frame">
-            <picture>
-              <source type="image/avif" srcSet={`${GIFT_CARD_COVER}-800.avif 800w, ${GIFT_CARD_COVER}-1200.avif 1200w`} sizes="(max-width: 992px) 100vw, 50vw" />
-              <img
-                src={`${GIFT_CARD_COVER}-1200.webp`}
-                srcSet={`${GIFT_CARD_COVER}-800.webp 800w, ${GIFT_CARD_COVER}-1200.webp 1200w`}
-                sizes="(max-width: 992px) 100vw, 50vw"
-                width={1200}
-                height={1200}
-                alt="Bono de regalo Winston & Harry"
-                loading="eager"
-                decoding="async"
-              />
-            </picture>
+    <div className="product-detail">
+      <div className="product-detail-split">
+        <div className="product-gallery-container gc-gallery" id="main-gallery">
+          <div className="product-gallery">
+            <div className="gallery-item">
+              <picture>
+                <source type="image/avif" srcSet={`${GIFT_CARD_COVER}-800.avif 800w, ${GIFT_CARD_COVER}-1200.avif 1200w`} sizes="(max-width: 992px) 100vw, 50vw" />
+                <img
+                  src={`${GIFT_CARD_COVER}-1200.webp`}
+                  srcSet={`${GIFT_CARD_COVER}-800.webp 800w, ${GIFT_CARD_COVER}-1200.webp 1200w`}
+                  sizes="(max-width: 992px) 100vw, 50vw"
+                  width={1200}
+                  height={1200}
+                  alt="Bono de regalo Winston & Harry"
+                  loading="eager"
+                  decoding="async"
+                />
+              </picture>
+            </div>
           </div>
         </div>
 
-        {/* Columna derecha: selector de monto y CTA */}
-        <div className="gc-info-col">
-          <div className="gc-info-inner">
-            <nav className="gc-breadcrumbs" aria-label="Breadcrumb">
-              <a href="/">Inicio</a>
-              <span className="gc-sep">/</span>
-              <span className="gc-current">Bono de regalo</span>
-            </nav>
-
-            <span className="gc-eyebrow">TARJETA DIGITAL · WINSTON &amp; HARRY</span>
-            <h1 className="gc-title">Bono de regalo</h1>
-
-            <div className="gc-price-row" aria-live="polite">
-              {activeAmount !== null ? (
-                <span className="gc-price">
-                  <span className="gc-price-label">Monto:</span> {formatCop(activeAmount)}
-                </span>
-              ) : (
-                <span className="gc-price gc-price-from">
-                  Desde {formatCop(minDisplayPrice)}
-                </span>
-              )}
-              <span className="gc-currency">COP</span>
-            </div>
-
-            <p className="gc-description">
-              Regala la libertad de elegir. Nuestro bono de regalo digital es válido durante 1 año,
-              conserva saldo reutilizable en varias compras y te lo enviamos por correo electrónico
-              una vez confirmado el pago.
-            </p>
-
-            {/* Selector de montos */}
-            <div className="gc-selector-block">
-              <div className="gc-selector-header">
-                <label htmlFor="gc-amount-select" className="gc-selector-label">
-                  Monto:{' '}
-                  <strong>{activeAmount !== null ? formatCop(activeAmount) : '—'}</strong>
-                </label>
+        <div className="product-info-sidebar">
+          <div className="sidebar-inner">
+            <div className="sidebar-content">
+              <div className="breadcrumb-wrapper">
+                <div className="product-breadcrumbs">
+                  <a href="/">Inicio</a>
+                  <span className="separator">/</span>
+                  <span className="current">{productName}</span>
+                </div>
+                <button
+                  className={`detail-favorite-btn ${isFavorite ? 'active' : ''}`}
+                  onClick={toggleFavorite}
+                  aria-label={isFavorite ? 'Eliminar de favoritos' : 'Añadir a favoritos'}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill={isFavorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                  </svg>
+                </button>
               </div>
 
-              <div className="gc-select-wrap">
-                <select
-                  id="gc-amount-select"
-                  className={`gc-select ${
-                    selectedMode === 'none' ? 'is-placeholder' : 'has-selection'
-                  }`}
-                  value={selectValue}
-                  onChange={handleSelectChange}
-                >
-                  <option value="" disabled>
-                    Selecciona un monto
-                  </option>
-                  {fixedOptions.map((opt) => (
-                    <option key={opt.variationId} value={String(opt.variationId)}>
-                      {opt.label}
-                    </option>
-                  ))}
-                  <option value="custom">Otra cantidad…</option>
-                </select>
-                <svg
-                  className="gc-select-chevron"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
+              <div className="product-title-row">
+                <h1 className="product-title">{productName}</h1>
               </div>
 
-              {/* Campo numérico para monto libre */}
-              {selectedMode === 'custom' && (
-                <div className="gc-custom-box">
-                  <label htmlFor="gc-custom-amount" className="gc-custom-label">
-                    Ingresa el monto deseado (COP)
+              <div className="product-price-container" aria-live="polite">
+                {activeAmount !== null ? (
+                  <div className="price-wrapper">
+                    <span className="sale-price highlight">{formatCop(activeAmount)}</span>
+                  </div>
+                ) : (
+                  <p className="product-price">Desde {formatCop(minDisplayPrice)}</p>
+                )}
+              </div>
+
+              <div className="product-short-description">
+                <p>
+                  Regala la libertad de elegir. Nuestro bono de regalo digital es válido durante 1 año,
+                  conserva saldo reutilizable en varias compras y te lo enviamos por correo electrónico
+                  una vez confirmado el pago.
+                </p>
+              </div>
+
+              <div className="product-selectors" ref={selectorsRef}>
+                <div className="selector-group">
+                  <label htmlFor="gc-amount-select">
+                    Monto: <strong>{activeAmount !== null ? formatCop(activeAmount) : '—'}</strong>
                   </label>
-                  <div
-                    className={`gc-custom-input-wrap ${
-                      customValidation.error
-                        ? 'has-error'
-                        : customValidation.valid
-                          ? 'is-valid'
-                          : ''
-                    }`}
-                  >
-                    <span className="gc-custom-prefix" aria-hidden="true">
-                      $
-                    </span>
-                    <input
-                      id="gc-custom-amount"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      placeholder={`Ej: ${formatThousands(String(config.min_amount))}`}
-                      value={formattedCustomInput}
-                      onChange={handleCustomInputChange}
-                      onBlur={() => setCustomTouched(true)}
-                      aria-invalid={Boolean(customValidation.error)}
-                      aria-describedby={
-                        customValidation.error
-                          ? 'gc-custom-help'
-                          : customValidation.valid
-                            ? 'gc-custom-valid gc-custom-help'
-                            : 'gc-custom-help'
-                      }
-                    />
-                    {customValidation.valid && (
-                      <svg
-                        className="gc-custom-status-icon is-valid"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    )}
-                    {customValidation.error && (
-                      <svg
-                        className="gc-custom-status-icon has-error"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="8" x2="12" y2="12" />
-                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                      </svg>
-                    )}
+
+                  <div className="gc-select-wrap">
+                    <select
+                      id="gc-amount-select"
+                      className={`gc-select ${selectedMode === 'none' ? 'is-placeholder' : 'has-selection'}`}
+                      value={selectValue}
+                      onChange={handleSelectChange}
+                    >
+                      <option value="" disabled>
+                        Selecciona un monto
+                      </option>
+                      {fixedOptions.map((opt) => (
+                        <option key={opt.variationId} value={String(opt.variationId)}>
+                          {opt.label}
+                        </option>
+                      ))}
+                      <option value="custom">Otra cantidad…</option>
+                    </select>
+                    <svg
+                      className="gc-select-chevron"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
                   </div>
 
-                  {customValidation.error ? (
-                    <p id="gc-custom-help" className="gc-custom-error" role="alert">
-                      {customValidation.error}
-                    </p>
-                  ) : (
-                    <>
-                      {customValidation.valid && (
-                        <p id="gc-custom-valid" className="gc-custom-valid">
-                          Monto válido: {formatCop(customValidation.amount)}
+                  {/* Campo numérico para monto libre */}
+                  {selectedMode === 'custom' && (
+                    <div className="gc-custom-box">
+                      <label htmlFor="gc-custom-amount" className="gc-custom-label">
+                        Ingresa el monto deseado (COP)
+                      </label>
+                      <div
+                        className={`gc-custom-input-wrap ${
+                          customValidation.error
+                            ? 'has-error'
+                            : customValidation.valid
+                              ? 'is-valid'
+                              : ''
+                        }`}
+                      >
+                        <span className="gc-custom-prefix" aria-hidden="true">
+                          $
+                        </span>
+                        <input
+                          id="gc-custom-amount"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          placeholder={`Ej: ${formatThousands(String(config.min_amount))}`}
+                          value={formattedCustomInput}
+                          onChange={handleCustomInputChange}
+                          onBlur={() => setCustomTouched(true)}
+                          aria-invalid={Boolean(customValidation.error)}
+                          aria-describedby={
+                            customValidation.error
+                              ? 'gc-custom-help'
+                              : customValidation.valid
+                                ? 'gc-custom-valid gc-custom-help'
+                                : 'gc-custom-help'
+                          }
+                        />
+                        {customValidation.valid && (
+                          <svg
+                            className="gc-custom-status-icon is-valid"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                        {customValidation.error && (
+                          <svg
+                            className="gc-custom-status-icon has-error"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <circle cx="12" cy="12" r="10" />
+                            <line x1="12" y1="8" x2="12" y2="12" />
+                            <line x1="12" y1="16" x2="12.01" y2="16" />
+                          </svg>
+                        )}
+                      </div>
+
+                      {customValidation.error ? (
+                        <p id="gc-custom-help" className="gc-custom-error" role="alert">
+                          {customValidation.error}
                         </p>
+                      ) : (
+                        <>
+                          {customValidation.valid && (
+                            <p id="gc-custom-valid" className="gc-custom-valid">
+                              Monto válido: {formatCop(customValidation.amount)}
+                            </p>
+                          )}
+                          <p id="gc-custom-help" className="gc-custom-hint">
+                            Entre {formatCop(config.min_amount)} y {formatCop(config.max_amount)}, en
+                            múltiplos de {formatCop(config.step)}.
+                          </p>
+                        </>
                       )}
-                      <p id="gc-custom-help" className="gc-custom-hint">
-                        Entre {formatCop(config.min_amount)} y {formatCop(config.max_amount)}, en
-                        múltiplos de {formatCop(config.step)}.
-                      </p>
-                    </>
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
+              </div>
 
-            {/* Botón principal */}
-            <div className="gc-cta-block">
-              <button
-                type="button"
-                className="gc-add-btn"
-                disabled={!canAddToCart}
-                onClick={handleAddToCart}
-              >
-                {canAddToCart && activeAmount
-                  ? `AGREGAR AL CARRITO · ${formatCop(activeAmount)}`
-                  : 'AGREGAR AL CARRITO'}
-              </button>
-              {!canAddToCart && (
-                <p className="gc-cta-helper">
-                  {selectedMode === 'custom'
-                    ? 'Ingresa un monto válido para continuar.'
-                    : 'Selecciona un monto para agregar el bono al carrito.'}
-                </p>
-              )}
-            </div>
+              <div className="product-purchase-row">
+                <div className="quantity-selector-container">
+                  <label>Cantidad:</label>
+                  <div className="quantity-controls">
+                    <button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button>
+                    <span>{quantity}</span>
+                    <button onClick={() => setQuantity(quantity + 1)}>+</button>
+                  </div>
+                </div>
 
-            {/* Nota de condiciones del bono */}
-            <div className="gc-notes">
-              <div className="gc-note-item">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect width="20" height="16" x="2" y="4" rx="2" />
-                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                </svg>
-                <div>
-                  <strong>Entrega por correo electrónico</strong>
-                  <span>Recibirás el código del bono en tu correo al confirmarse el pago. Envío sin costo.</span>
+                <div className="product-actions-grid">
+                  <button
+                    className={`btn-action btn-fill ${!hasSelection ? 'disabled' : ''}`}
+                    onClick={handleAddToCart}
+                    disabled={!hasSelection}
+                  >
+                    {hasSelection ? 'Añadir al Carrito' : 'Selecciona un monto'}
+                  </button>
+                  <button
+                    className={`btn-action btn-outline-thick ${!hasSelection ? 'disabled' : ''}`}
+                    onClick={() => {
+                      if (hasSelection && handleAddToCart()) {
+                        redirectToCheckout('/checkout/');
+                      }
+                    }}
+                    disabled={!hasSelection}
+                  >
+                    {hasSelection ? 'Comprar Ahora' : 'Selecciona un monto'}
+                  </button>
                 </div>
               </div>
-              <div className="gc-note-item">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <polyline points="12 6 12 12 16 14" />
-                </svg>
-                <div>
-                  <strong>Válido por 1 año · Saldo reutilizable</strong>
-                  <span>Si no usas el valor completo en una sola compra, el saldo restante queda disponible hasta su vencimiento.</span>
+
+              <div className="addi-container">
+                <div className="addi-content">
+                  <img src="https://framerusercontent.com/images/z1k7Q8vHsCRiRHF6UqTSfumiSHU.svg" alt="Addi" className="addi-icon" />
+                  <span className="addi-text">
+                    Paga con <span className="addi-brand">Addi</span> en <strong>hasta 6 cuotas</strong>.
+                    <a href="https://co.addi.com/" target="_blank" rel="noopener noreferrer" className="addi-link">Pide un cupo</a>
+                  </span>
                 </div>
+              </div>
+
+              <div className="product-details-dropdowns">
+                <details open>
+                  <summary>Descripción y Detalles</summary>
+                  {hasDescription ? (
+                    <div className="dropdown-inner" dangerouslySetInnerHTML={{ __html: initialProduct.description as string }} />
+                  ) : (
+                    <div className="dropdown-inner">
+                      <p>
+                        Un bono digital para que elija lo que más le guste en Winston &amp; Harry: zapatos de
+                        cuero, ropa, maletas y accesorios. Le llega por correo electrónico una vez confirmado
+                        el pago y puede usarlo en varias compras hasta agotar el saldo.
+                      </p>
+                    </div>
+                  )}
+                </details>
+                <details>
+                  <summary>Información adicional</summary>
+                  <div className="dropdown-inner">
+                    <div className="additional-info-container">
+                      <div className="additional-info-row">
+                        <span className="info-label">Entrega</span>
+                        <span className="info-value">Digital, por correo electrónico</span>
+                      </div>
+                      <div className="additional-info-row">
+                        <span className="info-label">Vigencia</span>
+                        <span className="info-value">1 año</span>
+                      </div>
+                      <div className="additional-info-row">
+                        <span className="info-label">Montos</span>
+                        <span className="info-value">{formatCop(config.min_amount)} a {formatCop(config.max_amount)}</span>
+                      </div>
+                      <div className="additional-info-row">
+                        <span className="info-label">Uso</span>
+                        <span className="info-value">En varias compras hasta agotar el saldo</span>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+                <details>
+                  <summary>Envío y Cambios</summary>
+                  <div className="dropdown-inner">
+                    <p>Sin costo de envío cuando lo compras solo: es digital y llega por correo. Si lo compras junto a otros productos, aplican las condiciones de envío de esos productos.</p>
+                  </div>
+                </details>
+              </div>
+              <div className="store-locator-container">
+                <a href="#" className="store-locator-link">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                  Clic AQUÍ para buscar una tienda cerca de ti
+                </a>
               </div>
             </div>
           </div>
         </div>
       </div>
 
+      {/* Barra inferior fija (solo mobile/tablet), igual que en los productos normales */}
+      <div className={`sticky-bottom-bar ${showStickyBar ? 'visible' : ''}`}>
+        <div className="sticky-bar-row">
+          <div className="sticky-bar-price">
+            <span className="sticky-sale-price">
+              {activeAmount !== null ? formatCop(activeAmount) : `Desde ${formatCop(minDisplayPrice)}`}
+            </span>
+          </div>
+          {hasSelection ? (
+            <button className="sticky-bar-cart-btn" onClick={handleAddToCart}>
+              Añadir al Carrito
+            </button>
+          ) : (
+            <button className="sticky-bar-cart-btn" onClick={scrollToSelectors}>
+              Elegir Monto
+            </button>
+          )}
+        </div>
+      </div>
+
+      <style>{PRODUCT_DETAIL_CSS}</style>
       <style>{`
-        .gc-detail {
-          background: #fff;
-          width: 100%;
-          color: var(--color-black, #121212);
-          font-family: var(--font-paragraphs, 'Helvetica', 'Arial', sans-serif);
-        }
-
-        .gc-detail,
-        .gc-detail * {
-          box-sizing: border-box;
-        }
-
-        .gc-split {
-          display: flex;
-          flex-direction: row;
-          align-items: stretch;
-          max-width: 1440px;
-          margin: 0 auto;
-        }
-
-        .gc-gallery-col {
-          width: 50%;
-          background: #f8f8f8;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-
-        .gc-image-frame {
-          width: 100%;
-          aspect-ratio: 1 / 1;
-          overflow: hidden;
-          background: #f8f8f8;
-        }
-
-        .gc-image-frame img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          display: block;
-        }
-
-        .gc-info-col {
-          width: 50%;
-          background: #fff;
-        }
-
-        .gc-info-inner {
-          padding: 2.5rem 10% 4.5rem;
-          max-width: 640px;
-        }
-
-        .gc-breadcrumbs {
-          font-size: 0.78rem;
-          color: #777;
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          margin-bottom: 1.5rem;
-        }
-
-        .gc-breadcrumbs a {
-          color: #708090;
-          text-decoration: none;
-          transition: color 0.2s;
-        }
-
-        .gc-breadcrumbs a:hover {
-          color: var(--color-beige, #B1915F);
-        }
-
-        .gc-sep {
-          color: #ccc;
-        }
-
-        .gc-current {
-          color: #121212;
-          font-weight: 500;
-        }
-
-        .gc-eyebrow {
-          display: block;
-          font-size: 0.7rem;
-          text-transform: uppercase;
-          letter-spacing: 2px;
-          color: #888;
-          margin-bottom: 0.5rem;
-        }
-
-        .gc-title {
-          font-family: var(--font-titles, 'darkmode-off', 'Antonio', sans-serif);
-          font-size: 1.75rem;
-          color: var(--color-green, #155338);
-          text-transform: uppercase;
-          letter-spacing: 2px;
-          font-weight: 700;
-          margin: 0 0 0.75rem;
-          line-height: 1.2;
-        }
-
-        .gc-price-row {
-          display: flex;
-          align-items: baseline;
-          flex-wrap: wrap;
-          gap: 8px;
-          margin-bottom: 1.25rem;
-        }
-
-        .gc-price {
-          font-size: 1.75rem;
-          color: var(--color-beige, #B1915F);
-          font-weight: 500;
-          line-height: 1.15;
-        }
-
-        .gc-price-label {
-          font-size: 1rem;
-          font-weight: 500;
-          color: #666;
-          margin-right: 2px;
-        }
-
-        .gc-price-from {
-          font-size: 1.45rem;
-        }
-
-        .gc-currency {
-          font-size: 0.75rem;
-          letter-spacing: 1px;
-          color: #888;
-          text-transform: uppercase;
-        }
-
-        .gc-description {
-          font-size: 0.9rem;
-          line-height: 1.65;
-          color: #444;
-          margin: 0 0 1.75rem;
-        }
-
-        .gc-selector-block {
-          margin-bottom: 1.75rem;
-          width: 100%;
-        }
-
-        .gc-selector-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: baseline;
-          margin-bottom: 0.55rem;
-        }
-
-        .gc-selector-label {
-          display: block;
-          font-size: 0.75rem;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-          color: #888;
-          font-family: var(--font-paragraphs, 'Helvetica', 'Arial', sans-serif);
-          line-height: 1.4;
-        }
-
-        .gc-selector-label strong {
-          color: #121212;
-          font-weight: 700;
-          font-size: 0.85rem;
-          text-transform: none;
-          letter-spacing: 0.2px;
-        }
+        /* Solo el selector de monto y el campo de monto libre; el resto viene de PRODUCT_DETAIL_CSS */
+        .gc-gallery .gallery-item img { object-fit: cover; }
 
         .gc-select-wrap {
           position: relative;
           width: 100%;
           max-width: 100%;
+          margin-top: 0.55rem;
         }
 
         .gc-select {
@@ -739,7 +707,7 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           max-width: 100%;
         }
 
-        .gc-custom-label {
+        .selector-group .gc-custom-label {
           display: block;
           font-size: 0.75rem;
           text-transform: uppercase;
@@ -842,133 +810,20 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           line-height: 1.45;
         }
 
-        .gc-cta-block {
-          margin-bottom: 2rem;
-        }
-
-        .gc-add-btn {
-          width: 100%;
-          padding: 1.05rem 1.5rem;
-          background: var(--color-green, #155338);
-          color: var(--color-white, #EFEFEF);
-          border: none;
-          font-family: var(--font-titles, 'darkmode-off', 'Antonio', sans-serif);
-          font-size: 0.95rem;
-          font-weight: 700;
-          letter-spacing: 2px;
-          text-transform: uppercase;
-          cursor: pointer;
-          transition: background-color 0.25s ease, transform 0.25s ease;
-          border-radius: 2px;
-          line-height: 1.3;
-        }
-
-        .gc-add-btn:hover:not(:disabled) {
-          background: var(--color-beige, #B1915F);
-          transform: translateY(-2px);
-        }
-
-        .gc-add-btn:disabled {
-          background: #e6e6e6;
-          color: #888;
-          cursor: not-allowed;
-          transform: none;
-        }
-
-        .gc-cta-helper {
-          margin: 0.65rem 0 0;
-          font-size: 0.78rem;
-          color: #777;
-          text-align: center;
-        }
-
-        .gc-notes {
-          border-top: 1px solid #ececec;
-          padding-top: 1.5rem;
-          display: flex;
-          flex-direction: column;
-          gap: 1rem;
-        }
-
-        .gc-note-item {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.85rem;
-          color: var(--color-green, #155338);
-        }
-
-        .gc-note-item svg {
-          flex-shrink: 0;
-          margin-top: 2px;
-        }
-
-        .gc-note-item strong {
-          display: block;
-          font-size: 0.82rem;
-          color: #121212;
-          margin-bottom: 2px;
-          font-weight: 600;
-        }
-
-        .gc-note-item span {
-          display: block;
-          font-size: 0.78rem;
-          color: #666;
-          line-height: 1.5;
-        }
-
         @media (max-width: 992px) {
-          .gc-split {
-            flex-direction: column;
-          }
-
-          .gc-gallery-col,
-          .gc-info-col {
-            width: 100%;
-          }
-
-          /* Móvil y tablet: la foto cuadrada tenía mucho blanco y empujaba el monto y el botón fuera de la pantalla. */
-          .gc-image-frame {
+          /* La portada es cuadrada con la tarjeta al centro: se recorta a 16:10 para que el botón quede cerca de la primera pantalla. */
+          .product-gallery-container.gc-gallery {
             aspect-ratio: 16 / 10;
             max-height: 60svh;
           }
 
-          .gc-info-inner {
-            padding: 1.75rem 1.25rem 3.5rem;
-            max-width: 100%;
+          .gc-gallery .gallery-item {
+            aspect-ratio: 16 / 10;
+            max-height: 60svh;
           }
 
-          .gc-title {
-            font-size: 1.45rem;
-          }
-
-          .gc-selector-label {
-            font-size: 0.8rem;
-            color: #555;
-          }
-        }
-
-        @media (max-width: 480px) {
-          .gc-info-inner {
-            padding: 1.5rem 1rem 3rem;
-          }
-
-          .gc-price {
-            font-size: 1.5rem;
-          }
-
-          .gc-price-from {
-            font-size: 1.3rem;
-          }
-
-          .gc-custom-box {
-            padding: 0.85rem;
-          }
-
-          .gc-add-btn {
-            padding: 1rem 1rem;
-            font-size: 0.88rem;
-            letter-spacing: 1.5px;
+          .gc-gallery .gallery-item img {
+            object-fit: cover;
           }
         }
       `}</style>

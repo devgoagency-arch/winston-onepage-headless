@@ -78,3 +78,11 @@ test('tienda-all.json no incluye el bono de regalo si ya fue generado', () => {
   const items = JSON.parse(fs.readFileSync(tiendaAllPath, 'utf-8'));
   assert.equal(items.some((p) => isGiftCard(p)), false);
 });
+
+test('addGiftCardToCart acepta cantidad opcional (por defecto 1) y la suma a la línea existente', () => {
+  // cart.ts no se puede importar en node (imports sin extensión), se verifica el código fuente
+  const src = fs.readFileSync(path.join(process.cwd(), 'src', 'store', 'cart.ts'), 'utf-8');
+  assert.ok(src.includes('quantity?: number;'));
+  assert.ok(src.includes('isCustomAmount, image, quantity = 1 }: AddGiftCardInput'));
+  assert.ok(src.includes('item.quantity = (Number(existing.quantity) || 0) + qty;'));
+});
