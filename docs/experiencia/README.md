@@ -25,10 +25,17 @@ activador de evento personalizado `^postpurchase_` (regex) y estos parámetros c
 | `postpurchase_store_selected` | `origen`, `canal`, `tienda` |
 | `postpurchase_blog_click` | `origen`, `articulo`, `destino` |
 | `postpurchase_review_click` | `origen`, `canal`, `tienda`, `destino` |
+| `postpurchase_tent_card_scan` (escaneo del tent card, en `/review-*`) | `origen` = `tent_card`, `tienda_origen`, `tienda`, `destino` |
 
 `origen` es `qr`, `nfc` o `directo`; se conserva durante la sesión. Nunca se envían nombre ni correo.
 
 Todos los eventos llevan además `tienda_origen`: la tienda del QR/NFC (`?tienda=`), uno de `unicentro`, `retiro`, `santa_barbara`, `palatino`, o `ninguna`. También se conserva durante la sesión. No confundir con `tienda`, que es la tienda que el cliente toca en la página.
+
+Los tent cards de cada tienda apuntan a `/review-unicentro`, `/review-retiro`, `/review-santabarbara` y
+`/review-palatino`. Antes eran redirects 301 a Google y GA4 no veía el escaneo. Ahora son páginas
+(`src/pages/review-[tienda].astro`) que cargan GTM de inmediato, envían `postpurchase_tent_card_scan` y llevan a la
+reseña de Google cuando GTM termina, o a los 2 s si GTM no carga. En local la visita llegó a GA4 a los ~0,23 s y la
+página salió a los ~0,45 s.
 
 ### 3. Reseñas
 

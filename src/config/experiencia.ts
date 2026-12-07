@@ -9,7 +9,7 @@ export const HUBSPOT = {
     formId: '0723b68c-0294-4e45-aa9f-4fa00a102f50',
 };
 
-// Enlaces oficiales de reseña en Google: los mismos de los redirects /review-* de astro.config.mjs.
+// Enlaces oficiales de reseña en Google. También los usan las páginas /review-* de los tent cards (src/pages/review-[tienda].astro).
 // `nota` y `total` se copian A MANO de cada ficha de Google Maps; revisarlos cada mes y actualizar GOOGLE_ACTUALIZADO.
 export const GOOGLE_ACTUALIZADO = '2026-10';
 export const TIENDAS = [

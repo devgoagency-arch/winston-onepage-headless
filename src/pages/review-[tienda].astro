@@ -1,0 +1,71 @@
+---
+// /review-unicentro, /review-retiro, /review-santabarbara y /review-palatino (URLs de los tent cards).
+// Antes eran redirects 301 directos a Google y GA4 no veía el escaneo. Ahora la página registra el
+// evento en dataLayer y luego lleva a la reseña de Google. Página propia, sin Layout: GTM debe cargar
+// de inmediato (en el Layout espera 2 s después de load) y el cliente no tiene que ver nada más.
+import { TIENDAS } from '../config/experiencia';
+
+export function getStaticPaths() {
+    // Slug de la URL impresa → id de TIENDAS.
+    const rutas: Record<string, string> = {
+        unicentro: 'unicentro',
+        retiro: 'retiro',
+        santabarbara: 'santa_barbara',
+        palatino: 'palatino',
+    };
+    return Object.entries(rutas).map(([tienda, id]) => {
+        const datos = TIENDAS.find((t) => t.id === id);
+        if (!datos) throw new Error(`[review] Falta la tienda ${id} en src/config/experiencia.ts`);
+        return { params: { tienda }, props: { id, nombre: datos.nombre, destino: datos.resena } };
+    });
+}
+
+const { id, nombre, destino } = Astro.props;
+const evento = { event: 'postpurchase_tent_card_scan', origen: 'tent_card', tienda_origen: id, tienda: id, destino };
+---
+
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <title>Deja tu reseña | Winston & Harry {nombre}</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <noscript><meta http-equiv="refresh" content={`0; url=${destino}`} /></noscript>
+        <script is:inline define:vars={{ evento, destino }}>
+            (function () {
+                var ido = false;
+                function ir() {
+                    if (ido) return;
+                    ido = true;
+                    window.location.replace(destino);
+                }
+                window.dataLayer = window.dataLayer || [];
+                window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+                // GTM llama eventCallback cuando terminó sus etiquetas; si GTM no carga (bloqueador, red), sale igual.
+                window.dataLayer.push(Object.assign({}, evento, { eventCallback: ir, eventTimeout: 1500 }));
+                setTimeout(ir, 2000);
+            })();
+        </script>
+        <script is:inline async src="https://www.googletagmanager.com/gtm.js?id=GTM-NRK6FQ5N"></script>
+        <style>
+            html, body { height: 100%; margin: 0; }
+            body {
+                display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+                background: #fff; color: #1a1a1a; font-family: Poppins, system-ui, sans-serif; text-align: center; padding: 16px;
+            }
+            img { width: 56px; height: 56px; }
+            p { margin: 0; font-size: 16px; }
+            a {
+                display: inline-block; padding: 12px 24px; border: 1px solid #1a1a1a; color: #1a1a1a;
+                text-decoration: none; font-size: 14px; letter-spacing: 0.04em;
+            }
+        </style>
+    </head>
+    <body>
+        <img src="/favicon.svg" alt="Winston & Harry" />
+        <p>Abriendo Google para tu reseña…</p>
+        <a href={destino}>Ir a Google</a>
+    </body>
+</html>

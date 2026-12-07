@@ -106,10 +106,7 @@ export default defineConfig({
   redirects: {
     // Black Days terminó el 1 dic 2026.
     '/black-days': { status: 302, destination: '/' },
-    '/review-unicentro': 'https://g.page/r/CUpXPMxMDYUWEBM/review',
-    '/review-palatino': 'https://g.page/r/CVqAdcaz3jkUEBM/review',
-    '/review-santabarbara': 'https://g.page/r/CfogiOsEUdgVEBM/review',
-    '/review-retiro': 'https://g.page/r/CSKXwQ5l5zSpEBM/review',
+    // /review-* (tent cards) ya no son redirects: ver src/pages/review-[tienda].astro, que mide y luego lleva a Google.
     '/categoria/reatascinturones': '/categoria/cinturones-reatas-cuero-hombre',
     '/categoria/billeteras': '/categoria/billeteras-cuero-hombre',
     '/categoria/limpieza': '/categoria/limpieza-cuidado-zapatos',
