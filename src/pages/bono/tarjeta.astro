@@ -1,0 +1,279 @@
+---
+export const prerender = false;
+import { timingSafeEqual } from "node:crypto";
+import Layout from "../../layouts/Layout.astro";
+import Header from "../../components/Header.astro";
+import Footer from "../../components/Footer.astro";
+import { GIFT_CARD_COVER, formatCop } from "../../lib/giftCard";
+import { isGiftCardLineItem, readGiftCardLine } from "../../lib/giftCardOrder";
+
+// Tarjeta imprimible del bono. Datos privados: sin caché y sin indexar.
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+const WC_URL = import.meta.env.WC_URL || "https://tienda.winstonandharrystore.com";
+const WC_KEY = import.meta.env.WC_CONSUMER_KEY;
+const WC_SECRET = import.meta.env.WC_CONSUMER_SECRET;
+
+function safeEqual(a: string, b: string): boolean {
+    const ba = Buffer.from(a);
+    const bb = Buffer.from(b);
+    if (ba.length !== bb.length) return false;
+    return timingSafeEqual(ba, bb);
+}
+
+interface Card {
+    to: string;
+    from: string;
+    message: string;
+    amount: number;
+    code: string;
+    expires: string;
+}
+
+const orderId = (Astro.url.searchParams.get("order") || "").trim();
+const orderKey = (Astro.url.searchParams.get("key") || "").trim();
+
+let found = false;
+let cards: Card[] = [];
+let pending = false;
+
+if (/^\d{1,12}$/.test(orderId) && orderKey) {
+    try {
+        const credentials = btoa(`${WC_KEY}:${WC_SECRET}`);
+        const res = await fetch(`${WC_URL}/wp-json/wc/v3/orders/${orderId}`, {
+            headers: { Authorization: `Basic ${credentials}` },
+        });
+        if (res.ok) {
+            const order = await res.json();
+            const status = String(order?.status || "").toLowerCase();
+            const keyOk = typeof order?.order_key === "string" && safeEqual(order.order_key, orderKey);
+            if (keyOk && (status === "processing" || status === "completed")) {
+                for (const item of order.line_items || []) {
+                    if (!isGiftCardLineItem(item)) continue;
+                    const gc = readGiftCardLine(item);
+                    if (gc.codes.length === 0) {
+                        // Bono aún sin emitir: una tarjeta por unidad, sin código
+                        pending = true;
+                        for (let i = 0; i < gc.quantity; i++) {
+                            cards.push({ to: gc.to, from: gc.from, message: gc.message, amount: gc.amount, code: "", expires: gc.expires });
+                        }
+                        continue;
+                    }
+                    for (const code of gc.codes) {
+                        cards.push({ to: gc.to, from: gc.from, message: gc.message, amount: gc.amount, code, expires: gc.expires });
+                    }
+                }
+                found = cards.length > 0;
+            }
+        }
+    } catch {
+        found = false;
+    }
+}
+
+const coverUrl = `${GIFT_CARD_COVER}-1200.webp`;
+---
+
+<Layout title="Tu bono de regalo | Winston & Harry" noindex={true}>
+    <Header />
+    <main class="bono-page">
+        {
+            !found ? (
+                <section class="bono-empty">
+                    <h1>No encontramos este bono</h1>
+                    <p>Revisa el enlace o busca el correo con tu bono de regalo.</p>
+                    <a class="bono-link" href="/">Volver a la tienda</a>
+                </section>
+            ) : (
+                <>
+                    <div class="bono-toolbar no-print">
+                        <h1>Tu bono de regalo</h1>
+                        <p>
+                            {cards.length > 1 ? "Imprime cada tarjeta o guárdalas como PDF." : "Imprímelo o guárdalo como PDF."}
+                        </p>
+                        {pending && (
+                            <p class="bono-pending">Tu bono se está generando, revisa tu correo en unos minutos.</p>
+                        )}
+                        <button type="button" class="bono-print-btn" id="bono-print">Imprimir</button>
+                    </div>
+
+                    <div class="bono-sheets">
+                        {cards.map((card) => (
+                            <article class="bono-sheet">
+                                <div class="bono-cover" style={`background-image:url('${coverUrl}')`} role="img" aria-label="Bono de regalo Winston & Harry" />
+
+                                <div class="bono-body">
+                                    {(card.to || card.from) && (
+                                        <div class="bono-names">
+                                            {card.to && (
+                                                <p><span class="bono-label">Para</span><span class="bono-name">{card.to}</span></p>
+                                            )}
+                                            {card.from && (
+                                                <p><span class="bono-label">De</span><span class="bono-name">{card.from}</span></p>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {card.message && <p class="bono-message">{card.message}</p>}
+
+                                    <div class="bono-amount">
+                                        <span class="bono-label">Valor</span>
+                                        <span class="bono-amount-value">{formatCop(card.amount)}</span>
+                                    </div>
+
+                                    {card.code ? (
+                                        <div class="bono-code-box">
+                                            <span class="bono-label">Código</span>
+                                            <span class="bono-code">{card.code}</span>
+                                        </div>
+                                    ) : (
+                                        <p class="bono-pending">Tu bono se está generando, revisa tu correo en unos minutos.</p>
+                                    )}
+
+                                    {card.expires && <p class="bono-expires">Válido hasta {card.expires}</p>}
+
+                                    <p class="bono-howto">
+                                        <strong>Cómo usarlo:</strong> en winstonandharrystore.com, escribe el código en el campo de cupón.
+                                    </p>
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                </>
+            )
+        }
+    </main>
+    <Footer />
+</Layout>
+
+<script>
+    document.getElementById("bono-print")?.addEventListener("click", () => window.print());
+</script>
+
+<style is:global>
+    .bono-page {
+        --bono-green: #155338;
+        --bono-gold: #b1915f;
+        --bono-cream: #f7f4ee;
+        background: var(--bono-cream);
+        padding: 3rem 1.25rem 4rem;
+        min-height: 60vh;
+        color: #121212;
+    }
+    .bono-page h1,
+    .bono-page .bono-name,
+    .bono-page .bono-amount-value,
+    .bono-page .bono-code {
+        font-family: var(--font-titles);
+        font-weight: 300;
+    }
+    .bono-empty {
+        max-width: 480px;
+        margin: 4rem auto;
+        text-align: center;
+    }
+    .bono-empty h1 { font-size: 2rem; color: var(--bono-green); margin: 0 0 0.75rem; }
+    .bono-link {
+        display: inline-block;
+        margin-top: 1rem;
+        color: var(--bono-green);
+        text-decoration: underline;
+    }
+    .bono-toolbar { max-width: 640px; margin: 0 auto 2rem; text-align: center; }
+    .bono-toolbar h1 { font-size: 2.2rem; color: var(--bono-green); margin: 0 0 0.5rem; }
+    .bono-toolbar p { margin: 0 0 1rem; color: #555; }
+    .bono-print-btn {
+        background: var(--bono-green);
+        color: #fff;
+        border: 0;
+        border-radius: 2px;
+        padding: 0.85rem 2.5rem;
+        font-size: 0.8rem;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+    .bono-print-btn:hover { background: #0f3d29; }
+    .bono-sheets { display: flex; flex-direction: column; align-items: center; gap: 2.5rem; }
+    .bono-sheet {
+        width: 100%;
+        max-width: 560px;
+        background: #fff;
+        border: 1px solid #e6dfd1;
+        border-radius: 4px;
+        padding: 1.5rem;
+        box-sizing: border-box;
+    }
+    .bono-cover {
+        width: 100%;
+        aspect-ratio: 886 / 560;
+        background-size: 135.4%;
+        background-position: 50% 50%;
+        background-repeat: no-repeat;
+        border-radius: 14px;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .bono-body { padding-top: 1.5rem; text-align: center; }
+    .bono-label {
+        display: block;
+        font-size: 0.7rem;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--bono-gold);
+        margin-bottom: 0.2rem;
+    }
+    .bono-names { display: flex; justify-content: center; gap: 2.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .bono-names p { margin: 0; }
+    .bono-name { font-size: 1.5rem; color: var(--bono-green); }
+    .bono-message {
+        margin: 0 auto 1.25rem;
+        max-width: 440px;
+        font-size: 1rem;
+        line-height: 1.55;
+        color: #333;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+    }
+    .bono-amount { margin-bottom: 1rem; }
+    .bono-amount-value { font-size: 2rem; color: var(--bono-green); }
+    .bono-code-box {
+        border: 1px dashed var(--bono-gold);
+        background: var(--bono-cream);
+        padding: 0.9rem 1rem;
+        margin: 0 auto 0.75rem;
+        max-width: 440px;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .bono-code {
+        display: block;
+        font-size: 1.5rem;
+        letter-spacing: 2px;
+        color: var(--bono-green);
+        overflow-wrap: anywhere;
+    }
+    .bono-expires { margin: 0 0 0.75rem; font-size: 0.85rem; color: #555; }
+    .bono-howto { margin: 0; font-size: 0.85rem; color: #555; line-height: 1.5; }
+    .bono-pending { margin: 0 0 1rem; color: var(--bono-gold); font-size: 0.95rem; }
+
+    @media print {
+        @page { margin: 12mm; }
+        body > *:not(.bono-page) { display: none !important; }
+        .no-print { display: none !important; }
+        .bono-page { background: #fff; padding: 0; min-height: 0; }
+        .bono-sheets { display: block; }
+        .bono-sheet {
+            max-width: 150mm;
+            margin: 0 auto;
+            border: 0;
+            padding: 0;
+            page-break-after: always;
+            break-after: page;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .bono-sheet:last-child { page-break-after: auto; break-after: auto; }
+    }
+</style>

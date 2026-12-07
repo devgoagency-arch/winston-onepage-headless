@@ -18,6 +18,32 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 <p><?php echo count( $bonos ) > 1 ? 'Estos son tus bonos de regalo de Winston &amp; Harry:' : 'Este es tu bono de regalo de Winston &amp; Harry:'; ?></p>
 
 <?php foreach ( $bonos as $bono ) : ?>
+<?php $perso = WHBR_Product::personalization_for_item( $bono->order_item_id ?? 0 ); ?>
+<?php if ( $perso['to'] || $perso['from'] || $perso['message'] ) : ?>
+<table cellspacing="0" cellpadding="16" border="0" style="width:100%;background:#155338;margin:0 0 8px;">
+	<tr>
+		<td style="color:#F7F4EE;">
+			<?php if ( $perso['to'] || $perso['from'] ) : ?>
+			<div style="font-size:13px;letter-spacing:1px;text-transform:uppercase;color:#B1915F;margin-bottom:8px;">
+				<?php
+				$parts = array();
+				if ( $perso['to'] ) {
+					$parts[] = 'Para ' . esc_html( $perso['to'] );
+				}
+				if ( $perso['from'] ) {
+					$parts[] = 'De ' . esc_html( $perso['from'] );
+				}
+				echo implode( ' &middot; ', $parts ); // phpcs:ignore WordPress.Security.EscapeOutput -- partes ya escapadas.
+				?>
+			</div>
+			<?php endif; ?>
+			<?php if ( $perso['message'] ) : ?>
+			<div style="font-size:17px;line-height:1.5;font-style:italic;"><?php echo nl2br( esc_html( $perso['message'] ) ); ?></div>
+			<?php endif; ?>
+		</td>
+	</tr>
+</table>
+<?php endif; ?>
 <table cellspacing="0" cellpadding="12" border="0" style="width:100%;border:2px dashed #b08d57;margin:0 0 16px;">
 	<tr>
 		<td style="text-align:center;">

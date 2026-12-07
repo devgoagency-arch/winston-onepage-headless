@@ -6,6 +6,8 @@ import {
   DEFAULT_GIFT_CARD_CONFIG,
   GIFT_CARD_COVER,
   GIFT_CARD_CUSTOM_VARIATION_ID,
+  GIFT_CARD_MESSAGE_MAX,
+  GIFT_CARD_NAME_MAX,
   formatCop,
   isCustomAmountVariation,
   validateCustomGiftCardAmount,
@@ -65,6 +67,9 @@ export default function GiftCardDetail({ initialProduct }: Props) {
   const [customInput, setCustomInput] = useState('');
   const [customTouched, setCustomTouched] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [giftTo, setGiftTo] = useState('');
+  const [giftFrom, setGiftFrom] = useState('');
+  const [giftMessage, setGiftMessage] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
   const [showStickyBar, setShowStickyBar] = useState(false);
   const selectorsRef = useRef<HTMLDivElement>(null);
@@ -289,6 +294,9 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         isCustomAmount: false,
         image: mainImage,
         quantity,
+        whbr_to: giftTo,
+        whbr_from: giftFrom,
+        whbr_message: giftMessage,
       });
       return true;
     }
@@ -301,6 +309,9 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         isCustomAmount: true,
         image: mainImage,
         quantity,
+        whbr_to: giftTo,
+        whbr_from: giftFrom,
+        whbr_message: giftMessage,
       });
       return true;
     }
@@ -511,6 +522,54 @@ export default function GiftCardDetail({ initialProduct }: Props) {
                       )}
                     </div>
                   )}
+                </div>
+
+                <div className="selector-group gc-personalize">
+                  <label>Personaliza tu bono (opcional)</label>
+                  <div className="gc-personalize-row">
+                    <div className="gc-field">
+                      <label className="gc-field-label" htmlFor="gc-to">Para</label>
+                      <input
+                        id="gc-to"
+                        type="text"
+                        className="gc-input"
+                        placeholder="Nombre de quien lo recibe"
+                        maxLength={GIFT_CARD_NAME_MAX}
+                        autoComplete="off"
+                        value={giftTo}
+                        onChange={(e) => setGiftTo(e.target.value)}
+                      />
+                    </div>
+                    <div className="gc-field">
+                      <label className="gc-field-label" htmlFor="gc-from">De</label>
+                      <input
+                        id="gc-from"
+                        type="text"
+                        className="gc-input"
+                        placeholder="Tu nombre"
+                        maxLength={GIFT_CARD_NAME_MAX}
+                        autoComplete="off"
+                        value={giftFrom}
+                        onChange={(e) => setGiftFrom(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="gc-field">
+                    <label className="gc-field-label" htmlFor="gc-message">Mensaje</label>
+                    <textarea
+                      id="gc-message"
+                      className="gc-input gc-textarea"
+                      placeholder="Escribe un mensaje para la tarjeta"
+                      maxLength={GIFT_CARD_MESSAGE_MAX}
+                      rows={4}
+                      value={giftMessage}
+                      onChange={(e) => setGiftMessage(e.target.value)}
+                    />
+                    <div className="gc-personalize-meta">
+                      <span>Aparece en el correo y en la tarjeta para imprimir.</span>
+                      <span className="gc-counter" aria-live="polite">{giftMessage.length}/{GIFT_CARD_MESSAGE_MAX}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -808,6 +867,62 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           color: #c0392b;
           font-weight: 500;
           line-height: 1.45;
+        }
+
+        .gc-personalize { margin-top: 1.25rem; }
+        .gc-personalize-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 0.75rem;
+          margin-top: 0.55rem;
+        }
+        .gc-field { margin-top: 0.55rem; min-width: 0; }
+        .gc-personalize-row .gc-field { margin-top: 0; }
+        .selector-group .gc-field-label {
+          font-size: 0.75rem;
+          text-transform: uppercase;
+          color: #888;
+          letter-spacing: 1px;
+          margin-bottom: 0.3rem;
+        }
+        .gc-input {
+          display: block;
+          width: 100%;
+          max-width: 100%;
+          box-sizing: border-box;
+          height: 48px;
+          padding: 0 0.9rem;
+          background: #fff;
+          border: 1px solid #ddd;
+          border-radius: 2px;
+          font-family: var(--font-paragraphs, 'Helvetica', 'Arial', sans-serif);
+          font-size: 16px;
+          color: #121212;
+          line-height: 1.2;
+          transition: border-color 0.2s ease;
+        }
+        .gc-input::placeholder { color: #999; }
+        .gc-input:hover { border-color: #bbb; }
+        .gc-input:focus { border-color: #000; outline: none; }
+        .gc-textarea {
+          height: auto;
+          min-height: 96px;
+          padding: 0.75rem 0.9rem;
+          line-height: 1.4;
+          resize: vertical;
+        }
+        .gc-personalize-meta {
+          display: flex;
+          justify-content: space-between;
+          gap: 0.75rem;
+          margin-top: 0.4rem;
+          font-size: 0.75rem;
+          color: #888;
+        }
+        .gc-counter { white-space: nowrap; }
+        @media (max-width: 560px) {
+          .gc-personalize-row { grid-template-columns: 1fr; gap: 0.55rem; }
+          .gc-personalize-row .gc-field + .gc-field { margin-top: 0; }
         }
 
         @media (max-width: 992px) {

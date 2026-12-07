@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Winston & Harry — Bonos de regalo
  * Description: Bonos de regalo propios: código consecutivo al pagarse el pedido, correo al comprador, redención por el campo de cupón (compatible con Store API / Astro) con saldo parcial, y pantalla WooCommerce > Bonos.
- * Version: 1.1.1
+ * Version: 1.2.0
  * Author: Winston & Harry
  * Requires PHP: 8.1
  * Requires Plugins: woocommerce
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WHBR_VERSION', '1.1.1' );
+define( 'WHBR_VERSION', '1.2.0' );
 define( 'WHBR_DB_VERSION', '1' );
 define( 'WHBR_FILE', __FILE__ );
 define( 'WHBR_DIR', plugin_dir_path( __FILE__ ) );

@@ -646,8 +646,11 @@ export default function CheckoutPage() {
                     return {
                         product_id: baseProductId,
                         variation_id: variationId,
-                        quantity: isCustomGiftCard ? 1 : item.quantity,
+                        quantity: item.quantity,
                         ...(isCustomGiftCard ? { whbr_amount: Math.round(Number(item.whbr_amount)) } : {}),
+                        ...(item.is_gift_card && item.whbr_to ? { whbr_to: item.whbr_to } : {}),
+                        ...(item.is_gift_card && item.whbr_from ? { whbr_from: item.whbr_from } : {}),
+                        ...(item.is_gift_card && item.whbr_message ? { whbr_message: item.whbr_message } : {}),
                     };
                 }),
             };
@@ -1206,7 +1209,7 @@ export default function CheckoutPage() {
                                     <span>TOTAL</span>
                                     <div className="total-stack">
                                         <span className="total-amount">{fmt(total)}</span>
-                                        <span className="tax-info">(incluye {fmt(total * 0.19)} Impuestos)</span>
+                                        {!giftCardOnly && <span className="tax-info">(incluye {fmt(total * 0.19)} Impuestos)</span>}
                                     </div>
                                 </div>
                             </div>

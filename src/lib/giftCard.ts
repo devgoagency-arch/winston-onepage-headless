@@ -15,7 +15,7 @@ export interface GiftCardConfig {
 
 export const DEFAULT_GIFT_CARD_CONFIG: GiftCardConfig = {
   min_amount: 100000,
-  max_amount: 750000,
+  max_amount: 2000000,
   step: 1000,
   currency: 'COP',
   custom_variation_id: GIFT_CARD_CUSTOM_VARIATION_ID,
@@ -79,4 +79,67 @@ export function validateCustomGiftCardAmount(
     return { valid: false, error: rangeMsg };
   }
   return { valid: true, amount: num };
+}
+
+// ── Personalización del bono (Para / De / Mensaje) ──────────────────────────
+export const GIFT_CARD_NAME_MAX = 60;
+export const GIFT_CARD_MESSAGE_MAX = 250;
+
+export interface GiftCardPersonalization {
+  whbr_to: string;
+  whbr_from: string;
+  whbr_message: string;
+}
+
+function cleanGiftCardText(value: unknown, max: number): string {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+/** Limpia Para / De / Mensaje: sin caracteres de control, espacios colapsados, con tope de largo. */
+export function sanitizeGiftCardPersonalization(input: any): GiftCardPersonalization {
+  const src = input && typeof input === 'object' ? input : {};
+  return {
+    whbr_to: cleanGiftCardText(src.whbr_to, GIFT_CARD_NAME_MAX),
+    whbr_from: cleanGiftCardText(src.whbr_from, GIFT_CARD_NAME_MAX),
+    whbr_message: cleanGiftCardText(src.whbr_message, GIFT_CARD_MESSAGE_MAX),
+  };
+}
+
+/** Hash corto y estable (FNV-1a, base 36) de Para/De/Mensaje; '' si los tres están vacíos. */
+export function giftCardPersonalizationHash(input: any): string {
+  const p = sanitizeGiftCardPersonalization(input);
+  if (!p.whbr_to && !p.whbr_from && !p.whbr_message) return '';
+  const text = `${p.whbr_to}\u0001${p.whbr_from}\u0001${p.whbr_message}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
+/** Texto corto para líneas del carrito: "Para: Juan · De: Ana". */
+export function formatGiftCardRecipientLine(input: any): string {
+  const p = sanitizeGiftCardPersonalization(input);
+  const parts: string[] = [];
+  if (p.whbr_to) parts.push(`Para: ${p.whbr_to}`);
+  if (p.whbr_from) parts.push(`De: ${p.whbr_from}`);
+  return parts.join(' · ');
+}
+
+export function truncateGiftCardMessage(message: unknown, max = 60): string {
+  const text = cleanGiftCardText(message, GIFT_CARD_MESSAGE_MAX);
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/** Códigos de un ítem de pedido: "A, B" (meta oculta _whbr_codes) -> ['A','B']. */
+export function parseGiftCardCodes(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  return value.split(/[,;\n]+/).map((c) => c.trim()).filter(Boolean);
 }

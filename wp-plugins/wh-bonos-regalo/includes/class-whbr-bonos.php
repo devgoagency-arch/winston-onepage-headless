@@ -300,7 +300,8 @@ class WHBR_Bonos {
 					$order->add_order_note( 'Bonos: el ítem "' . $item->get_name() . '" tiene valor $0; no se generó bono.' );
 					continue;
 				}
-				$codes = array();
+				$codes   = array();
+				$expires = '';
 				for ( $u = 0; $u < $qty; $u++ ) {
 					$existing = WHBR_DB::get_by_item_unit( $item_id, $u );
 					if ( $existing ) {
@@ -308,6 +309,7 @@ class WHBR_Bonos {
 							self::set_status( $existing, $existing->balance > 0 ? 'activo' : 'agotado', 'reactivado', 'Pedido #' . $order->get_id() . ' volvió a estado pagado' );
 						}
 						$codes[] = $existing->code;
+						$expires = $existing->expires_at;
 						continue;
 					}
 					$bono = self::create_bono( array(
@@ -326,9 +328,14 @@ class WHBR_Bonos {
 					}
 					$new[]   = $bono;
 					$codes[] = $bono->code;
+					$expires = $bono->expires_at;
 				}
 				if ( $codes ) {
 					$item->update_meta_data( '_whbr_codes', implode( ', ', $codes ) );
+					if ( $expires ) {
+						// 1.2.0: vencimiento legible para la tarjeta imprimible del sitio.
+						$item->update_meta_data( '_whbr_expires', self::format_date( $expires ) );
+					}
 					$item->save();
 				}
 			}
@@ -537,6 +544,7 @@ class WHBR_Bonos {
 	/** El código no debe verse en el pedido ni en /gracias; el cliente lo recibe por correo. */
 	public static function hidden_item_meta( $hidden ) {
 		$hidden[] = '_whbr_codes';
+		$hidden[] = '_whbr_expires';
 		$hidden[] = 'Código del bono';
 		return $hidden;
 	}

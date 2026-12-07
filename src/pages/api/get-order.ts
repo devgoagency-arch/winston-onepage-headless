@@ -2,6 +2,7 @@
 export const prerender = false;
 import type { APIRoute } from 'astro';
 import { isPaidOrderStatus, markCartRecovered } from '../../lib/abandonedCartRecovery';
+import { isGiftCardLineItem, isHiddenOrderMetaKey, readGiftCardLine } from '../../lib/giftCardOrder';
 
 const WC_URL = import.meta.env.WC_URL || 'https://tienda.winstonandharrystore.com';
 const WC_KEY = import.meta.env.WC_CONSUMER_KEY;
@@ -81,6 +82,7 @@ export const GET: APIRoute = async ({ url, request }) => {
         return new Response(JSON.stringify({
             id: wcOrder.id,
             status: wcOrder.status,
+            has_gift_card: Boolean(wcOrder.line_items?.some((item: any) => isGiftCardLineItem(item))),
             number: wcOrder.number,
             total: wcOrder.total,
             shipping_total: wcOrder.shipping_total,
@@ -101,8 +103,16 @@ export const GET: APIRoute = async ({ url, request }) => {
                 price: parseFloat(item.total || item.price) + parseFloat(item.total_tax || '0'),
                 quantity: item.quantity,
                 image: item.image?.src || productImages[item.product_id] || '',
+                // Bono: el código y la caducidad NO viajan al navegador (se ven en el correo y en /bono/tarjeta)
+                ...(isGiftCardLineItem(item) ? (() => {
+                    const gc = readGiftCardLine(item);
+                    return {
+                        is_gift_card: true,
+                        gift_card: { to: gc.to, from: gc.from, message: gc.message },
+                    };
+                })() : {}),
                 attributes: item.meta_data
-                    ?.filter((m: any) => m.key && !m.key.startsWith('_'))
+                    ?.filter((m: any) => !isHiddenOrderMetaKey(m.key, isGiftCardLineItem(item)))
                     ?.map((m: any) => {
                         let cleanKey = m.display_key || m.key;
                         // Eliminar frases como "Selecciona una ", "Selecciona el ", etc.

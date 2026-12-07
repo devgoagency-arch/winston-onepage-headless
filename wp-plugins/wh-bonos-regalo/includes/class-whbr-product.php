@@ -10,6 +10,38 @@ class WHBR_Product {
 
 	const CUSTOM_VALUE = 'Otra cantidad';
 
+	/**
+	 * Personalización opcional del bono (1.2.0): parámetro => [etiqueta en el pedido, largo máximo].
+	 * Llega por Store API junto a whbr_amount y se guarda como meta visible de la línea.
+	 */
+	const PERSO_FIELDS = array(
+		'whbr_to'      => array( 'Para', 60 ),
+		'whbr_from'    => array( 'De', 60 ),
+		'whbr_message' => array( 'Mensaje', 250 ),
+	);
+
+	/** Limpia un texto de personalización: sin etiquetas, sin saltos repetidos, recortado al máximo. */
+	public static function sanitize_perso( $raw, $max ) {
+		$text = sanitize_textarea_field( (string) $raw );
+		$text = preg_replace( '/[ \t]+/u', ' ', $text );
+		$text = preg_replace( '/\n{3,}/u', "\n\n", $text );
+		$text = trim( $text );
+		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $max ) : substr( $text, 0, $max );
+	}
+
+	/** Para/De/Mensaje guardados en una línea de pedido (por id de ítem). */
+	public static function personalization_for_item( $item_id ) {
+		$out  = array( 'to' => '', 'from' => '', 'message' => '' );
+		$item = $item_id ? WC_Order_Factory::get_order_item( absint( $item_id ) ) : null;
+		if ( ! $item ) {
+			return $out;
+		}
+		$out['to']      = (string) $item->get_meta( 'Para' );
+		$out['from']    = (string) $item->get_meta( 'De' );
+		$out['message'] = (string) $item->get_meta( 'Mensaje' );
+		return $out;
+	}
+
 	public static function init() {
 		add_filter( 'woocommerce_coupon_get_items_to_apply', array( __CLASS__, 'exclude_bono_items_from_coupons' ), 20, 3 );
 
@@ -77,10 +109,37 @@ class WHBR_Product {
 		if ( null !== $amount && '' !== $amount ) {
 			$data['cart_item_data']['whbr_amount'] = self::sanitize_amount( $amount );
 		}
+		$json = ( is_object( $request ) && method_exists( $request, 'get_json_params' ) ) ? $request->get_json_params() : array();
+		foreach ( self::PERSO_FIELDS as $param => $def ) {
+			$value = $request->get_param( $param );
+			if ( ( null === $value || '' === $value ) && is_array( $json ) && isset( $json[ $param ] ) ) {
+				$value = $json[ $param ];
+			}
+			if ( null !== $value && '' !== $value && is_scalar( $value ) ) {
+				$clean = self::sanitize_perso( $value, $def[1] );
+				if ( '' !== $clean ) {
+					$data['cart_item_data'][ $param ] = $clean;
+				}
+			}
+		}
 		return $data;
 	}
 
 	public static function add_cart_item_data( $cart_item_data, $product_id, $variation_id ) {
+		$product = wc_get_product( $variation_id ? $variation_id : $product_id );
+		$is_bono = $product && WHBR_Bonos::is_bono_product( $product );
+		foreach ( self::PERSO_FIELDS as $param => $def ) {
+			if ( ! $is_bono ) {
+				unset( $cart_item_data[ $param ] );
+				continue;
+			}
+			if ( empty( $cart_item_data[ $param ] ) && isset( $_POST[ $param ] ) && is_scalar( $_POST[ $param ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+				$clean = self::sanitize_perso( wp_unslash( $_POST[ $param ] ), $def[1] ); // phpcs:ignore
+				if ( '' !== $clean ) {
+					$cart_item_data[ $param ] = $clean;
+				}
+			}
+		}
 		if ( ! self::is_custom_amount_variation( $variation_id ) ) {
 			unset( $cart_item_data['whbr_amount'] );
 			return $cart_item_data;
@@ -109,6 +168,11 @@ class WHBR_Product {
 		if ( isset( $values['whbr_amount'] ) ) {
 			$cart_item['whbr_amount'] = (int) $values['whbr_amount'];
 		}
+		foreach ( self::PERSO_FIELDS as $param => $def ) {
+			if ( isset( $values[ $param ] ) && '' !== $values[ $param ] ) {
+				$cart_item[ $param ] = self::sanitize_perso( $values[ $param ], $def[1] );
+			}
+		}
 		return $cart_item;
 	}
 
@@ -127,12 +191,22 @@ class WHBR_Product {
 		if ( ! empty( $cart_item['whbr_amount'] ) ) {
 			$data[] = array( 'key' => 'Monto del bono', 'value' => wp_strip_all_tags( wc_price( (int) $cart_item['whbr_amount'] ) ) );
 		}
+		foreach ( self::PERSO_FIELDS as $param => $def ) {
+			if ( ! empty( $cart_item[ $param ] ) ) {
+				$data[] = array( 'key' => $def[0], 'value' => (string) $cart_item[ $param ] );
+			}
+		}
 		return $data;
 	}
 
 	public static function save_order_item_meta( $item, $cart_item_key, $values ) {
 		if ( ! empty( $values['whbr_amount'] ) ) {
 			$item->add_meta_data( 'Monto del bono', (int) $values['whbr_amount'], true );
+		}
+		foreach ( self::PERSO_FIELDS as $param => $def ) {
+			if ( ! empty( $values[ $param ] ) ) {
+				$item->add_meta_data( $def[0], self::sanitize_perso( $values[ $param ], $def[1] ), true );
+			}
 		}
 	}
 }

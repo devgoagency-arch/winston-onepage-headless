@@ -4,7 +4,9 @@ import { wcFetch, PUBLIC_WP_URL } from '../../lib/woocommerce';
 import {
     GIFT_CARD_CUSTOM_VARIATION_ID,
     GIFT_CARD_PRODUCT_ID,
+    isGiftCard,
     isGiftCardCouponCode,
+    sanitizeGiftCardPersonalization,
     validateCustomGiftCardAmount,
 } from '../../lib/giftCard';
 
@@ -343,15 +345,31 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         for (const item of body.items) {
             const itemId = Number(item.variation_id ? item.variation_id : item.product_id);
             const isCustomGiftCard = itemId === GIFT_CARD_CUSTOM_VARIATION_ID;
+            // Para / De / Mensaje: solo bonos, limpiados otra vez en el servidor y solo si no están vacíos
+            const isGiftCardLine =
+                isCustomGiftCard ||
+                Number(item.product_id) === GIFT_CARD_PRODUCT_ID ||
+                isGiftCard({ id: itemId, product_id: item.product_id });
+            const personalization = isGiftCardLine ? sanitizeGiftCardPersonalization(item) : null;
+            const personalizationFields = personalization
+                ? {
+                    ...(personalization.whbr_to ? { whbr_to: personalization.whbr_to } : {}),
+                    ...(personalization.whbr_from ? { whbr_from: personalization.whbr_from } : {}),
+                    ...(personalization.whbr_message ? { whbr_message: personalization.whbr_message } : {}),
+                }
+                : {};
             const addItemPayload = isCustomGiftCard
                 ? {
                     id: GIFT_CARD_CUSTOM_VARIATION_ID,
-                    quantity: 1,
+                    // La ficha permite cantidad: respetarla (antes iba fijo en 1 y cobraba un solo bono).
+                    quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
                     whbr_amount: Math.round(Number(item.whbr_amount)),
+                    ...personalizationFields,
                 }
                 : {
                     id: itemId,
                     quantity: item.quantity,
+                    ...personalizationFields,
                 };
 
             const addItemRes = await fetch(`${WC_URL}/wp-json/wc/store/v1/cart/add-item`, {

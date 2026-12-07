@@ -1,5 +1,5 @@
 import { calculateArmaTuBlack, isBlackDaysActive, isSweaterEscalera } from '../lib/blackDays';
-import { GIFT_CARD_CUSTOM_VARIATION_ID, GIFT_CARD_PRODUCT_ID, GIFT_CARD_SLUG, isGiftCard } from '../lib/giftCard';
+import { GIFT_CARD_CUSTOM_VARIATION_ID, GIFT_CARD_PRODUCT_ID, GIFT_CARD_SLUG, giftCardPersonalizationHash, isGiftCard, sanitizeGiftCardPersonalization } from '../lib/giftCard';
 import { persistentMap } from '@nanostores/persistent';
 import { atom } from 'nanostores';
 import { trackMetaEvent } from '../utils/metaPixel';
@@ -18,6 +18,9 @@ export interface CartItem {
     slug: string;
     is_gift_card?: boolean;
     whbr_amount?: number; // Entero en pesos COP, solo para variación de monto libre (27886)
+    whbr_to?: string; // Bono: nombre de quien lo recibe
+    whbr_from?: string; // Bono: nombre de quien lo regala
+    whbr_message?: string; // Bono: mensaje de la tarjeta
     // Metadata for variable products
     attributes?: any[];
     variations?: any[];
@@ -130,17 +133,23 @@ export interface AddGiftCardInput {
     isCustomAmount: boolean;
     image: string;
     quantity?: number;
+    whbr_to?: string;
+    whbr_from?: string;
+    whbr_message?: string;
 }
 
-export function buildGiftCardCartKey(productId: number, variationId: number, isCustomAmount: boolean, amount: number): string {
+export function buildGiftCardCartKey(productId: number, variationId: number, isCustomAmount: boolean, amount: number, personalization?: { whbr_to?: string; whbr_from?: string; whbr_message?: string }): string {
     const cleanAmount = Math.round(amount);
+    // Bonos con distinto Para/De/Mensaje son líneas separadas; idénticos se unen
+    const hash = giftCardPersonalizationHash(personalization);
+    const suffix = hash ? `-${hash}` : '';
     if (isCustomAmount || Number(variationId) === GIFT_CARD_CUSTOM_VARIATION_ID) {
-        return `gc-${productId}-${variationId}-${cleanAmount}`;
+        return `gc-${productId}-${variationId}-${cleanAmount}${suffix}`;
     }
-    return `gc-${productId}-${variationId}`;
+    return `gc-${productId}-${variationId}${suffix}`;
 }
 
-export function addGiftCardToCart({ product, variationId, amount, isCustomAmount, image, quantity = 1 }: AddGiftCardInput) {
+export function addGiftCardToCart({ product, variationId, amount, isCustomAmount, image, quantity = 1, whbr_to, whbr_from, whbr_message }: AddGiftCardInput) {
     try {
         const qty = Math.max(1, Math.floor(Number(quantity) || 1));
         const cleanAmount = Math.round(Number(amount) || 0);
@@ -150,7 +159,8 @@ export function addGiftCardToCart({ product, variationId, amount, isCustomAmount
         }
         const productId = Number(product?.id) || GIFT_CARD_PRODUCT_ID;
         const varId = Number(variationId);
-        const itemKey = buildGiftCardCartKey(productId, varId, isCustomAmount, cleanAmount);
+        const personalization = sanitizeGiftCardPersonalization({ whbr_to, whbr_from, whbr_message });
+        const itemKey = buildGiftCardCartKey(productId, varId, isCustomAmount, cleanAmount, personalization);
 
         const item: CartItem = {
             id: varId,
@@ -167,6 +177,9 @@ export function addGiftCardToCart({ product, variationId, amount, isCustomAmount
             slug: product?.slug || GIFT_CARD_SLUG,
             is_gift_card: true,
             ...(isCustomAmount ? { whbr_amount: cleanAmount } : {}),
+            ...(personalization.whbr_to ? { whbr_to: personalization.whbr_to } : {}),
+            ...(personalization.whbr_from ? { whbr_from: personalization.whbr_from } : {}),
+            ...(personalization.whbr_message ? { whbr_message: personalization.whbr_message } : {}),
             categories: product?.categories || [],
         };
 

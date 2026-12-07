@@ -1,8 +1,8 @@
 import ArmaTuBlackProgress, { ArmaTuBlackGroupHeading, ArmaTuBlackLineBadge, ArmaTuBlackLinePrice, goToArmaTuBlack, sortForArmaTuBlack, useArmaTuBlack } from './ArmaTuBlackProgress';
 import { useStore } from '@nanostores/react';
 import PriceWas from './PriceWas';
-import { cartItems, isCartOpen, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, type CartItem } from '../store/cart';
-import { formatCop, isGiftCard } from '../lib/giftCard';
+import { cartItems, isCartOpen, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../store/cart';
+import { formatCop, formatGiftCardRecipientLine, isGiftCard, truncateGiftCardMessage } from '../lib/giftCard';
 import { Fragment, useEffect, useState, useMemo } from 'react';
 import { redirectToCheckout } from '../utils/checkout';
 
@@ -11,6 +11,7 @@ export default function SideCart() {
     const $isCartOpen = useStore(isCartOpen);
     const [isClosing, setIsClosing] = useState(false);
 
+    const giftCardOnly = useMemo(() => isGiftCardOnlyCart(Object.values($cartItems).map((raw) => { try { return JSON.parse(raw as string); } catch { return {}; } })), [$cartItems]);
     const items = useMemo(() => {
         return Object.entries($cartItems)
             .filter(([_, value]) => !!value) // Filtrar nulos o undefined para evitar errores de JSON.parse
@@ -166,6 +167,16 @@ export default function SideCart() {
                                                 <div className="selector-field">
                                                     <span className="v-value">Envío digital por correo · Válido 1 año</span>
                                                 </div>
+                                                {formatGiftCardRecipientLine(item) && (
+                                                    <div className="selector-field">
+                                                        <span className="v-value">{formatGiftCardRecipientLine(item)}</span>
+                                                    </div>
+                                                )}
+                                                {item.whbr_message && (
+                                                    <div className="selector-field">
+                                                        <span className="v-value">“{truncateGiftCardMessage(item.whbr_message)}”</span>
+                                                    </div>
+                                                )}
                                             </div>
                                         ) : (
                                             <div className="item-variants-selectors">
@@ -285,7 +296,7 @@ export default function SideCart() {
                                     <span className="subtotal-value">
                                         ${new Intl.NumberFormat('es-CO').format(total)}
                                     </span>
-                                    <span className="tax-note">(con impuestos)</span>
+                                    {!giftCardOnly && <span className="tax-note">(con impuestos)</span>}
                                 </div>
                             </div>
                         )}
@@ -293,7 +304,7 @@ export default function SideCart() {
                             <div className="footer-top">
                                 <span className="subtotal-label"></span>
                                 <div className="price-stack">
-                                    <span className="tax-note">(con impuestos)</span>
+                                    {!giftCardOnly && <span className="tax-note">(con impuestos)</span>}
                                 </div>
                             </div>
                         )}

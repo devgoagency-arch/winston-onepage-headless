@@ -12,7 +12,7 @@ class WHBR_Settings {
 		return array(
 			'validity_days' => 365,
 			'min_amount'    => 100000,
-			'max_amount'    => 750000,
+			'max_amount'    => 2000000,
 			'amount_step'   => 1000,
 			'redeem_as_payment' => false,
 			'product_ids'   => array( 27884, 49749 ),

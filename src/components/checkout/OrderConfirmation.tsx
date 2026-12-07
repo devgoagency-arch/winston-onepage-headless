@@ -29,6 +29,7 @@ interface OrderData {
 export default function OrderConfirmation() {
     const [order, setOrder] = useState<OrderData | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [orderKeyForLink, setOrderKeyForLink] = useState('');
 
     useEffect(() => {
         let orderId = '';
@@ -49,6 +50,8 @@ export default function OrderConfirmation() {
         const params = new URLSearchParams(window.location.search);
         orderId = orderId || params.get('order_id') || params.get('external_reference') || '';
         orderKey = (orderKey || params.get('key') || params.get('order_key') || '').trim();
+
+        setOrderKeyForLink(orderKey);
 
         const mpStatus = params.get('status') || params.get('collection_status');
         const isApprovedInUrl = mpStatus === 'approved';
@@ -294,6 +297,24 @@ export default function OrderConfirmation() {
                                         </div>
                                         <div className="item-details">
                                             <h3>{item.name}</h3>
+                                            {item.is_gift_card && (
+                                                <div className="item-variants">
+                                                    {item.gift_card?.to && <span>Para: {item.gift_card.to}</span>}
+                                                    {item.gift_card?.from && <span>De: {item.gift_card.from}</span>}
+                                                    {item.gift_card?.message && <span>Mensaje: {item.gift_card.message}</span>}
+                                                    <span>Te enviamos el bono por correo</span>
+                                                    {orderKeyForLink && ['processing', 'completed'].includes(String(order.status)) && (
+                                                        <a
+                                                            href={`/bono/tarjeta?order=${encodeURIComponent(String(order.id))}&key=${encodeURIComponent(orderKeyForLink)}`}
+                                                            target="_blank"
+                                                            rel="noopener"
+                                                            style={{ color: '#155338', textDecoration: 'underline' }}
+                                                        >
+                                                            Ver e imprimir la tarjeta
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            )}
                                             {(item.color || item.size || (item.attributes && item.attributes.length > 0)) && (
                                                 <div className="item-variants">
                                                     {item.color && <span>Color: {item.color}</span>}

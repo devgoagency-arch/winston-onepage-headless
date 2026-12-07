@@ -8,6 +8,16 @@ echo '= ' . esc_html( wp_strip_all_tags( $email_heading ) ) . " =\n\n";
 echo ( $buyer_name ? 'Hola ' . esc_html( $buyer_name ) . ',' : 'Hola,' ) . "\n\n";
 echo ( count( $bonos ) > 1 ? 'Estos son tus bonos de regalo de Winston & Harry:' : 'Este es tu bono de regalo de Winston & Harry:' ) . "\n\n";
 foreach ( $bonos as $bono ) {
+	$perso = WHBR_Product::personalization_for_item( $bono->order_item_id ?? 0 );
+	if ( $perso['to'] ) {
+		echo 'Para: ' . esc_html( $perso['to'] ) . "\n";
+	}
+	if ( $perso['from'] ) {
+		echo 'De: ' . esc_html( $perso['from'] ) . "\n";
+	}
+	if ( $perso['message'] ) {
+		echo 'Mensaje: ' . esc_html( $perso['message'] ) . "\n";
+	}
 	echo 'Código: ' . esc_html( $bono->code ) . "\n";
 	echo 'Valor: ' . esc_html( wp_strip_all_tags( wc_price( $bono->balance ) ) ) . "\n";
 	echo 'Válido hasta: ' . esc_html( WHBR_Bonos::format_date( $bono->expires_at ) ) . "\n\n";

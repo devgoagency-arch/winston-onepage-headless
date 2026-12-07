@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import { useStore } from '@nanostores/react';
 import PriceWas from './PriceWas';
 import { cartItems, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../store/cart';
-import { formatCop, isGiftCard } from '../lib/giftCard';
+import { formatCop, formatGiftCardRecipientLine, isGiftCard, truncateGiftCardMessage } from '../lib/giftCard';
 import { userSession } from '../store/user';
 import { redirectToCheckout } from '../utils/checkout';
 import { trackMetaEvent } from '../utils/metaPixel';
@@ -337,6 +337,16 @@ React.useEffect(() => {
                                                         <div className="meta-field">
                                                             <span>Envío digital por correo · Válido 1 año</span>
                                                         </div>
+                                                        {formatGiftCardRecipientLine(item) && (
+                                                            <div className="meta-field">
+                                                                <span>{formatGiftCardRecipientLine(item)}</span>
+                                                            </div>
+                                                        )}
+                                                        {item.whbr_message && (
+                                                            <div className="meta-field">
+                                                                <span>“{truncateGiftCardMessage(item.whbr_message)}”</span>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 ) : (
                                                     <div className="item-meta">
@@ -485,7 +495,7 @@ React.useEffect(() => {
                                 <span>Total</span>
                                 <div className="total-stack">
                                     <span className="total-amount">${new Intl.NumberFormat('es-CO').format(total)}</span>
-                                    <span className="tax-info">(IVA incluido)</span>
+                                    {!giftCardOnly && <span className="tax-info">(IVA incluido)</span>}
                                 </div>
                             </div>
                             <button className="btn-checkout" onClick={handleCheckout}>
