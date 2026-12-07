@@ -51,9 +51,10 @@ const live = CAMPANA_NAVIDAD.activa && now >= Date.parse(CAMPANA_NAVIDAD.fecha_i
         .nav-home-bg img { left: auto; right: 0; width: 70%; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%); mask-image: linear-gradient(90deg, transparent 0, #000 18%); }
     }
     @media (max-width: 767px) {
-        .nav-home-hero { align-items: end; justify-items: center; margin-top: 65px; min-height: calc(100svh - 65px - var(--global-banner-height, 0px)); padding: 24px 16px 84px; text-align: center; }
-        .nav-home-bg img { object-position: center top; }
-        .nav-home-hero::before { background: linear-gradient(0deg, rgba(24, 28, 14, .94) 0%, rgba(24, 28, 14, .8) 26%, rgba(24, 28, 14, 0) 52%); }
+        .nav-home-hero { align-items: start; justify-items: center; margin-top: 65px; min-height: calc(100svh - 65px - var(--global-banner-height, 0px)); padding: 22px 16px 24px; text-align: center; }
+        /* Móvil: texto arriba (sobre las fotos y el suéter) para que la bota y la caja queden a la vista. */
+        .nav-home-bg img { object-position: center bottom; }
+        .nav-home-hero::before { background: linear-gradient(180deg, rgba(24, 28, 14, .9) 0%, rgba(24, 28, 14, .72) 30%, rgba(24, 28, 14, 0) 50%); }
         .nav-home-content { max-width: 420px; }
         .nav-home-kicker { margin-bottom: 10px; font-size: .75rem; }
         .nav-home-title { font-size: clamp(2rem, 9vw, 2.6rem); margin-bottom: 12px; }
