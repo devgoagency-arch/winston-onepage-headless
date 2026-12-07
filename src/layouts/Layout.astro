@@ -88,9 +88,15 @@ const seo = rawSeo || {
 
 seo.canonical = customCanonical ?? `https://www.winstonandharrystore.com${cleanPath === '/' ? '' : cleanPath}`;
 
-// Imagen que se ve al compartir el enlace: la misma en la home y en Black Days (1200x630).
-const isShareImagePage = cleanPath === '/' || cleanPath === '/black-days';
-if (isShareImagePage) seo.ogImage = `${SITE_URL}/images/og-winston-harry.jpg`;
+// Imagen que se ve al compartir el enlace: la misma en la home y en Black Days (1200x630),
+// y el banner de escritorio de Navidad para /regalos-para-hombre.
+const isNavidadSharePage = cleanPath === '/regalos-para-hombre';
+const isShareImagePage = cleanPath === '/' || cleanPath === '/black-days' || isNavidadSharePage;
+if (isNavidadSharePage) {
+    seo.ogImage = `${SITE_URL}/images/navidad/og-regalos-navidad.jpg`;
+} else if (isShareImagePage) {
+    seo.ogImage = `${SITE_URL}/images/og-winston-harry.jpg`;
+}
 ---
 
 <!doctype html>
@@ -157,6 +163,7 @@ if (isShareImagePage) seo.ogImage = `${SITE_URL}/images/og-winston-harry.jpg`;
         {isShareImagePage && <meta property="og:image:type" content="image/jpeg" />}
         {isShareImagePage && <meta property="og:image:width" content="1200" />}
         {isShareImagePage && <meta property="og:image:height" content="630" />}
+        {isNavidadSharePage && <meta property="og:image:alt" content="Regalos de Navidad para hombre Winston & Harry" />}
 
         <!-- Twitter -->
         <meta property="twitter:card" content="summary_large_image" />

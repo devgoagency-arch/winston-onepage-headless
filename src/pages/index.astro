@@ -4,9 +4,7 @@ import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
 import HeroPromo from "../components/HeroPromo.astro";
 import HomeHero from "../components/home/HomeHero.astro";
-import BlackDaysHomeHero from "../components/home/BlackDaysHomeHero.astro";
 import NavidadHomeHero from "../components/home/NavidadHomeHero.astro";
-import BlackDaysPopup from "../components/home/BlackDaysPopup.astro";
 import SplitBanners from "../components/home/SplitBanners.astro";
 import ScrollRevealBanner from "../components/ScrollRevealBanner.astro";
 import ProductGrid from "../components/ProductGrid";
@@ -78,7 +76,6 @@ const banner = await getHomeBanner();
 				cta_color={banner.hero.cta_color}
 			/>
 		</div>
-		<BlackDaysHomeHero />
 		<NavidadHomeHero />
 
 		<!-- Backup (descomentar para volver al banner anterior) -->
@@ -120,7 +117,6 @@ const banner = await getHomeBanner();
 	</main>
 
 	<Footer />
-	<BlackDaysPopup />
 
 	<script type="application/ld+json" is:inline set:html={JSON.stringify({
 		"@context": "https://schema.org",
