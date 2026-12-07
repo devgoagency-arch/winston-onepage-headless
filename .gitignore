@@ -31,6 +31,8 @@ winston-onepage-headless-main/
 
 # File types
 *.php
+# Excepción: copia versionada del plugin de bonos de la tienda (sin secretos)
+!wp-plugins/**/*.php
 
 # Debug and Diagnostic Files
 src/pages/api/debug-env.ts

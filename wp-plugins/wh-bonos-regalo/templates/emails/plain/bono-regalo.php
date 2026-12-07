@@ -1,0 +1,23 @@
+<?php
+/**
+ * Correo de texto plano del bono de regalo.
+ */
+defined( 'ABSPATH' ) || exit;
+
+echo '= ' . esc_html( wp_strip_all_tags( $email_heading ) ) . " =\n\n";
+echo ( $buyer_name ? 'Hola ' . esc_html( $buyer_name ) . ',' : 'Hola,' ) . "\n\n";
+echo ( count( $bonos ) > 1 ? 'Estos son tus bonos de regalo de Winston & Harry:' : 'Este es tu bono de regalo de Winston & Harry:' ) . "\n\n";
+foreach ( $bonos as $bono ) {
+	echo 'Código: ' . esc_html( $bono->code ) . "\n";
+	echo 'Valor: ' . esc_html( wp_strip_all_tags( wc_price( $bono->balance ) ) ) . "\n";
+	echo 'Válido hasta: ' . esc_html( WHBR_Bonos::format_date( $bono->expires_at ) ) . "\n\n";
+}
+echo "Cómo usarlo:\n";
+echo '1. Entra a ' . esc_url( $shop_url ) . " y elige tus productos.\n";
+echo "2. En el carrito o en el checkout, escribe el código en el campo de cupón.\n";
+echo "3. Si tu compra es menor que el bono, el saldo queda para otra compra con el mismo código.\n\n";
+echo "El bono no se puede usar para comprar otros bonos ni cambiarse por dinero.\n\n";
+if ( $additional_content ) {
+	echo esc_html( wp_strip_all_tags( wptexturize( $additional_content ) ) ) . "\n\n";
+}
+echo wp_kses_post( apply_filters( 'woocommerce_email_footer_text', get_option( 'woocommerce_email_footer_text' ) ) );
