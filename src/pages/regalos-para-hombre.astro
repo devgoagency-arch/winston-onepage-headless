@@ -6,7 +6,8 @@ import CampaignCategoryCards from '../components/CampaignCategoryCards.astro';
 import CampaignStickyFavorites from '../components/CampaignStickyFavorites';
 import LookOfTheWeek from '../components/LookOfTheWeek.astro';
 import { getLookOfTheWeekData } from '../lib/look';
-import { getSnapshotAllProducts, getSnapshotProductsByCategory } from '../lib/snapshot';
+import { getSnapshotAllProducts, getSnapshotProductsByCategory, getSnapshotProductBySlug } from '../lib/snapshot';
+import { GIFT_CARD_SLUG, GIFT_CARD_COVER, DEFAULT_GIFT_CARD_CONFIG, formatCop } from '../lib/giftCard';
 // Arte de Navidad 2026 (AVIF + WebP en public/images/navidad).
 const HERO = '/images/navidad/regalos-navidad';
 // Palabras clave (Semrush CO, dic 2026): "regalos para hombres" 4.400/mes, "regalos de navidad para hombres" 590,
@@ -14,6 +15,11 @@ const HERO = '/images/navidad/regalos-navidad';
 // "regalos día del hombre" 1.880, "qué regalar a un hombre" 980. La URL es evergreen: fuera de diciembre se cambia el H1 a la fecha.
 const TITLE = 'Regalos para hombre en Navidad: ideas en cuero | Winston & Harry';
 const DESCRIPTION = 'Ideas de regalos para hombre: zapatos de cuero, suéteres, chalecos, maletas y accesorios. Para Navidad, cumpleaños o grado. Envíos en Colombia y tiendas en Bogotá.';
+// Bono de regalo: la franja solo aparece si el producto está en el snapshot (si no, no hay enlace roto).
+const giftCard = getSnapshotProductBySlug(GIFT_CARD_SLUG);
+const GIFT_CARD_URL = `/productos/${GIFT_CARD_SLUG}`;
+const giftCardImage = giftCard ? `${GIFT_CARD_COVER}-800.webp` : '';
+const giftCardRange = `${formatCop(DEFAULT_GIFT_CARD_CONFIG.min_amount)} a ${formatCop(DEFAULT_GIFT_CARD_CONFIG.max_amount)}`;
 const FAQS = [
     {
         q: '¿Qué regalarle a un hombre en Navidad?',
@@ -35,6 +41,10 @@ const FAQS = [
         q: '¿Estos regalos sirven para cumpleaños, grado o el Día del Hombre?',
         a: 'Sí. La lista está pensada para cualquier fecha: cumpleaños, grado, aniversario, Día del Hombre, Día del Padre, Amor y Amistad o Navidad.',
     },
+    ...(giftCard ? [{
+        q: '¿Y si no sé su talla o su estilo?',
+        a: `Regala un bono de regalo digital, de ${giftCardRange}. Le llega por correo, vale por un año y puede usarlo en varias compras hasta agotar el saldo.`,
+    }] : []),
     {
         q: '¿Y si no acierto con la talla o el color?',
         a: 'Tienes 15 días para hacer cambios. También puedes visitar nuestras tiendas en Bogotá, donde te ayudamos a escoger y a resolver el cambio.',
@@ -165,6 +175,17 @@ ${JSON.stringify({
         </section>
         <div class="content-wrapper">
             <CampaignCategoryCards cards={cards} />
+            {giftCard && (
+                <a class="gift-card-band" href={GIFT_CARD_URL}>
+                    {giftCardImage && <picture><source type="image/avif" srcset={`${GIFT_CARD_COVER}-800.avif`} /><img src={giftCardImage} alt="Bono de regalo digital Winston & Harry" width="360" height="360" loading="lazy" decoding="async" /></picture>}
+                    <span class="gift-card-text">
+                        <span class="gift-card-kicker">Bono de regalo digital</span>
+                        <span class="gift-card-title">¿No sabes su talla o su estilo?</span>
+                        <span class="gift-card-sub">Regala un bono de {giftCardRange}. Le llega por correo y elige lo que más le guste.</span>
+                    </span>
+                    <span class="gift-card-cta">Regalar un bono →</span>
+                </a>
+            )}
             <CampaignStickyFavorites client:load giftMode={true} initialProducts={pool} initialCache={initialCache} />
             <LookOfTheWeek initialData={lookData} />
             <section class="gift-seo" aria-labelledby="gift-seo-title">
@@ -604,6 +625,21 @@ ${JSON.stringify({
     .gift-seo { max-width: 860px; margin: 0 auto; text-align: left; }
     .gift-seo h2 { text-align: center; }
     .gift-seo p { margin: 0 0 16px; color: #333; font-size: 1rem; line-height: 1.7; }
+    .gift-card-band { display: grid; grid-template-columns: 200px 1fr auto; align-items: center; gap: 28px; max-width: 1100px; margin: 8px auto 40px; padding: 20px 32px 20px 20px; box-sizing: border-box; background: var(--color-green, #155338); color: #fff; text-decoration: none; font-family: var(--font-paragraphs); transition: background .2s; }
+    .gift-card-band:hover { background: #0f4029; }
+    .gift-card-band img { width: 200px; height: 125px; object-fit: cover; display: block; }
+    .gift-card-text { display: flex; flex-direction: column; gap: 6px; }
+    .gift-card-kicker { color: #D4A853; font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; }
+    .gift-card-title { font-family: var(--font-titles); font-size: clamp(1.4rem, 2.2vw, 1.9rem); line-height: 1.15; }
+    .gift-card-sub { color: rgba(255, 255, 255, .85); font-size: .95rem; line-height: 1.5; }
+    .gift-card-cta { padding: 13px 22px; background: #fff; color: var(--color-green, #155338); letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; white-space: nowrap; }
+    @media (max-width: 768px) {
+        .gift-card-band { grid-template-columns: 96px 1fr; gap: 14px; margin: 0 16px 28px; padding: 14px; }
+        .gift-card-band img { width: 96px; height: 96px; }
+        .gift-card-title { font-size: 1.15rem; }
+        .gift-card-sub { font-size: .85rem; }
+        .gift-card-cta { grid-column: 1 / -1; text-align: center; padding: 12px; }
+    }
     .gift-seo a { color: var(--color-green, #155338); text-decoration: underline; text-underline-offset: 3px; }
     .gift-faq { max-width: 860px; margin: 0 auto; padding: 0 24px 56px; font-family: var(--font-paragraphs); }
     .gift-faq h2 { color: var(--color-green, #155338) !important; font-family: var(--font-titles); font-size: clamp(1.6rem, 3.5vw, 2.6rem); line-height: 1.2; margin: 0 0 20px; text-align: center; }

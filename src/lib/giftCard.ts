@@ -1,5 +1,7 @@
 export const GIFT_CARD_PRODUCT_ID = 27884;
 export const GIFT_CARD_SLUG = 'bono-de-regalo';
+// Portada propia (Hardcover, verde y dorado de marca). Sin extensión: hay .avif y .webp en 800 y 1200 px.
+export const GIFT_CARD_COVER = '/images/bono/bono-regalo';
 export const GIFT_CARD_CUSTOM_VARIATION_ID = 27886;
 
 export interface GiftCardConfig {

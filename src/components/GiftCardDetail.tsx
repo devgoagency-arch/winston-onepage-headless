@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { addGiftCardToCart } from '../store/cart';
 import {
   DEFAULT_GIFT_CARD_CONFIG,
+  GIFT_CARD_COVER,
   GIFT_CARD_CUSTOM_VARIATION_ID,
   formatCop,
   isCustomAmountVariation,
@@ -163,9 +164,8 @@ export default function GiftCardDetail({ initialProduct }: Props) {
     (selectedMode === 'fixed' && selectedFixed !== null) ||
     (selectedMode === 'custom' && customValidation.valid);
 
-  const mainImage =
-    initialProduct?.images?.[0]?.src ||
-    'https://tienda.winstonandharrystore.com/wp-content/uploads/2022/12/bono-de-regalo-Winston-and-harry.jpg';
+  // Portada local con la tipografía actual; la de WooCommerce (2022) quedó con otra fuente.
+  const mainImage = `${GIFT_CARD_COVER}-800.webp`;
 
   const minDisplayPrice = fixedOptions.length > 0 ? fixedOptions[0].amount : config.min_amount;
 
@@ -270,12 +270,19 @@ export default function GiftCardDetail({ initialProduct }: Props) {
         {/* Columna izquierda: imagen del bono */}
         <div className="gc-gallery-col">
           <div className="gc-image-frame">
-            <img
-              src={mainImage}
-              alt="Bono de regalo Winston & Harry"
-              loading="eager"
-              decoding="async"
-            />
+            <picture>
+              <source type="image/avif" srcSet={`${GIFT_CARD_COVER}-800.avif 800w, ${GIFT_CARD_COVER}-1200.avif 1200w`} sizes="(max-width: 992px) 100vw, 50vw" />
+              <img
+                src={`${GIFT_CARD_COVER}-1200.webp`}
+                srcSet={`${GIFT_CARD_COVER}-800.webp 800w, ${GIFT_CARD_COVER}-1200.webp 1200w`}
+                sizes="(max-width: 992px) 100vw, 50vw"
+                width={1200}
+                height={1200}
+                alt="Bono de regalo Winston & Harry"
+                loading="eager"
+                decoding="async"
+              />
+            </picture>
           </div>
         </div>
 
@@ -918,6 +925,12 @@ export default function GiftCardDetail({ initialProduct }: Props) {
           .gc-gallery-col,
           .gc-info-col {
             width: 100%;
+          }
+
+          /* Móvil y tablet: la foto cuadrada tenía mucho blanco y empujaba el monto y el botón fuera de la pantalla. */
+          .gc-image-frame {
+            aspect-ratio: 16 / 10;
+            max-height: 60svh;
           }
 
           .gc-info-inner {

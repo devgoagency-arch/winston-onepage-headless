@@ -860,7 +860,7 @@ export default function CampaignStickyFavorites({
           <span className="subtitle">SELECCIÓN EXCLUSIVA</span>
           <h2>{giftMode ? 'TODOS LOS REGALOS' : blackDays ? 'BLACK DAYS' : 'REGALOS PARA PAPÁ'}</h2>
           <p className="description">
-            {giftMode ? 'Zapatos de cuero, suéteres, maletas y accesorios para regalar esta Navidad. Elige por presupuesto o por categoría.' : blackDays ? 'Hasta 70 % off y Arma tu Black en los productos sin descuento.' : 'Encuentra el regalo perfecto para él. Hemos seleccionado nuestros mejores artículos de cuero, zapatos y accesorios para celebrar su día'}
+            {giftMode ? 'Zapatos de cuero, suéteres, maletas y accesorios para regalar esta Navidad. Filtra por precio o por categoría.' : blackDays ? 'Hasta 70 % off y Arma tu Black en los productos sin descuento.' : 'Encuentra el regalo perfecto para él. Hemos seleccionado nuestros mejores artículos de cuero, zapatos y accesorios para celebrar su día'}
           </p>
         </div>
 
