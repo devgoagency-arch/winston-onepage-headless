@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-07T17:48:47.854Z",
-  "durationSeconds": 95.8,
+  "generatedAt": "2026-12-08T12:53:57.972Z",
+  "durationSeconds": 101.3,
   "totalHttpRequests": 478,
   "productsPublishable": 329,
   "omittedTotal": 33,
@@ -310,12 +310,5 @@
       "reason": "all_variations_out_of_stock_store_api_404"
     }
   ],
-  "staleOr404SlugsRemoved": [
-    {
-      "slug": "lisburn",
-      "id": 24166,
-      "name": "Lisburn",
-      "reason": "all_variations_out_of_stock_store_api_404"
-    }
-  ]
+  "staleOr404SlugsRemoved": []
 }
