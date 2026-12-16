@@ -1,7 +1,7 @@
 import ArmaTuBlackProgress, { ArmaTuBlackGroupHeading, ArmaTuBlackLineBadge, ArmaTuBlackLinePrice, goToArmaTuBlack, sortForArmaTuBlack, useArmaTuBlack } from './ArmaTuBlackProgress';
 import { useStore } from '@nanostores/react';
 import PriceWas from './PriceWas';
-import { cartItems, isCartOpen, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../store/cart';
+import { cartItems, isCartOpen, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Breakdown, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../store/cart';
 import { formatCop, formatGiftCardRecipientLine, isGiftCard, truncateGiftCardMessage } from '../lib/giftCard';
 import { Fragment, useEffect, useState, useMemo } from 'react';
 import { redirectToCheckout } from '../utils/checkout';
@@ -35,6 +35,10 @@ export default function SideCart() {
 
     const discount = useMemo(() => {
         return calculateComboDiscount(items);
+    }, [items]);
+
+    const sweater2x1Breakdown = useMemo(() => {
+        return calculateSweater2x1Breakdown(items);
     }, [items]);
 
     const sweater2x1Discount = useMemo(() => {
@@ -279,12 +283,22 @@ export default function SideCart() {
                                 <span>−${new Intl.NumberFormat('es-CO').format(armaTuBlackDiscount)}</span>
                             </div>
                         )}
-                        {sweater2x1Discount > 0 && (
+                        {sweater2x1Breakdown.escalera > 0 && (
                             <div className="footer-top discount-row">
                                 <span className="subtotal-label">🎁 2x1 Suéter Escalera:</span>
                                 <div className="price-stack">
                                     <span className="subtotal-value" style={{ color: '#d9534f' }}>
-                                        -${new Intl.NumberFormat('es-CO').format(sweater2x1Discount)}
+                                        -${new Intl.NumberFormat('es-CO').format(sweater2x1Breakdown.escalera)}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+                        {sweater2x1Breakdown.rombo > 0 && (
+                            <div className="footer-top discount-row">
+                                <span className="subtotal-label">🎁 2x1 Suéter Rombo:</span>
+                                <div className="price-stack">
+                                    <span className="subtotal-value" style={{ color: '#d9534f' }}>
+                                        -${new Intl.NumberFormat('es-CO').format(sweater2x1Breakdown.rombo)}
                                     </span>
                                 </div>
                             </div>

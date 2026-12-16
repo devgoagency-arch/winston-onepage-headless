@@ -26,6 +26,17 @@ export function isSweaterEscalera(item: BlackUnit): boolean {
     return `${item.slug || ''} ${item.name || ''}`.toLowerCase().includes('escalera');
 }
 
+// Detección por nombre/slug del suéter Tejido Rombo (promo 2x1). Excluye Chaleco Rombos.
+export function isSweaterRombo(item: { slug?: string; name?: string }): boolean {
+    const normalized = `${item.slug || ''} ${item.name || ''}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[-_]+/g, ' ');
+    if (normalized.includes('chaleco')) return false;
+    return /\bsueter\s+tejido\s+rombo\b/.test(normalized);
+}
+
 export function isBlackDaysActive(now = new Date()): boolean {
     // Sin forzar en local: la campaña terminó y dev debe verse como producción.
     return now.getTime() >= Date.parse(BLACK_DAYS_START)

@@ -4,6 +4,7 @@ import { getOptimizedUrl, getImageSrcSet } from '../utils/image';
 import { addToCart } from '../store/cart';
 import { getLiveStock, type LiveVariation } from '../utils/liveStock';
 import { useArmaSaving } from '../lib/armaSaving';
+import { isSweaterRombo } from '../lib/blackDays';
 
 // Elimina sufijos de miniaturas de WordPress (ej: -150x150) para cargar la imagen original
 function getOriginalImageUrl(url: string): string {
@@ -533,6 +534,7 @@ export default function ProductCard({ product, isSelected, onSelectionToggle, on
 
     const isEscalera = (product.slug || '').toLowerCase().includes('escalera')
                      || (product.name || '').toLowerCase().includes('escalera');
+    const isRombo = isSweaterRombo(product);
     // Entra a Arma tu Black: sin descuento propio. La chapa solo se ve con la campaña activa (CSS en GlobalBanner).
     const isArmaEligible = !isSale && !product.on_sale && !isEscalera;
 
@@ -709,7 +711,7 @@ export default function ProductCard({ product, isSelected, onSelectionToggle, on
                             )}
                         </div>
                         
-                        {isEscalera && (
+                        {(isEscalera || isRombo) && (
                             <div className="promo-2x1-badge">
                                 2x1
                             </div>

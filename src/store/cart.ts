@@ -1,4 +1,4 @@
-import { calculateArmaTuBlack, isBlackDaysActive, isSweaterEscalera } from '../lib/blackDays';
+import { calculateArmaTuBlack, isBlackDaysActive, isSweaterEscalera, isSweaterRombo } from '../lib/blackDays';
 import { GIFT_CARD_CUSTOM_VARIATION_ID, GIFT_CARD_PRODUCT_ID, GIFT_CARD_SLUG, giftCardPersonalizationHash, isGiftCard, sanitizeGiftCardPersonalization } from '../lib/giftCard';
 import { persistentMap } from '@nanostores/persistent';
 import { atom } from 'nanostores';
@@ -509,23 +509,13 @@ export function calculateComboDiscount(items: (CartItem & { key?: string })[]) {
     return 0;
 }
 
-/**
- * Calcula el descuento 2x1 para el Suéter Tejido Escalera.
- * Regla: Por cada 2 suéteres escalera en el carrito, el de menor precio es GRATIS.
- * - 1 suéter → precio full (sin descuento)
- * - 2 suéteres → el más barato es gratis
- * - 3 suéteres → 1 gratis + 1 full (paga 2)
- * - 4 suéteres → 2 gratis (paga 2)
- *
- * Implementación: expande los ítems según su quantity, ordena de mayor a menor precio,
- * y suma los precios en posiciones pares (0-indexed: 1, 3, 5...) como descuento.
- */
-export function calculateSweater2x1Discount(items: (CartItem & { key?: string })[]): number {
+function calculateGroup2x1Discount(
+    items: (CartItem & { key?: string })[],
+    matcher: (item: CartItem & { key?: string }) => boolean
+): number {
     const precios: number[] = [];
     items.forEach(item => {
-        const es_sueter_escalera = isSweaterEscalera(item);
-
-        if (es_sueter_escalera) {
+        if (matcher(item)) {
             // Expandir por quantity
             for (let i = 0; i < item.quantity; i++) {
                 precios.push(item.price);
@@ -538,7 +528,7 @@ export function calculateSweater2x1Discount(items: (CartItem & { key?: string })
     // Ordenar de mayor a menor precio
     precios.sort((a, b) => b - a);
 
-    // Por cada 2 suéteres, el de menor precio (posición impar 1-indexed = índice par 0-indexed NO... )
+    // Por cada 2 suéteres, el de menor precio es gratis
     // Posición 1 paga, posición 2 gratis, posición 3 paga, posición 4 gratis...
     // En 0-indexed: índice 0 paga, índice 1 gratis, índice 2 paga, índice 3 gratis
     let descuento = 0;
@@ -550,8 +540,38 @@ export function calculateSweater2x1Discount(items: (CartItem & { key?: string })
 }
 
 /**
+ * Calcula el desglose del descuento 2x1 para Suéter Tejido Escalera y Suéter Tejido Rombo.
+ * Cada grupo se calcula por separado (1 Escalera + 1 Rombo NO genera descuento).
+ * Regla por grupo: Por cada 2 suéteres en el carrito, el de menor precio es GRATIS.
+ * - 1 suéter → precio full (sin descuento)
+ * - 2 suéteres → el más barato es gratis
+ * - 3 suéteres → 1 gratis + 1 full (paga 2)
+ * - 4 suéteres → 2 gratis (paga 2)
+ *
+ * Implementación: expande los ítems según su quantity, ordena de mayor a menor precio,
+ * y suma los precios en índices impares (0-indexed: 1, 3, 5...) como descuento.
+ */
+export function calculateSweater2x1Breakdown(items: (CartItem & { key?: string })[]): {
+    escalera: number;
+    rombo: number;
+} {
+    return {
+        escalera: calculateGroup2x1Discount(items, isSweaterEscalera),
+        rombo: calculateGroup2x1Discount(items, isSweaterRombo),
+    };
+}
+
+/**
+ * Calcula el descuento 2x1 total de suéteres (Suéter Tejido Escalera + Suéter Tejido Rombo, cada grupo por separado).
+ */
+export function calculateSweater2x1Discount(items: (CartItem & { key?: string })[]): number {
+    const { escalera, rombo } = calculateSweater2x1Breakdown(items);
+    return escalera + rombo;
+}
+
+/**
  * Calcula el total de todos los descuentos activos en el carrito.
- * Incluye: combo jean+camisa+cinturón (25%), 2x1 suéter escalera y Arma tu Black.
+ * Incluye: combo jean+camisa+cinturón (25%), 2x1 suéteres (Escalera y Rombo) y Arma tu Black.
  */
 export function calculateTotalDiscount(items: (CartItem & { key?: string })[], hasCoupon = false): {
     comboDiscount: number;

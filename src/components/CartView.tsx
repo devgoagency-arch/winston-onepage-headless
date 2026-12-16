@@ -3,7 +3,7 @@ import ArmaTuBlackProgress, { ArmaTuBlackGroupHeading, ArmaTuBlackLineBadge, Arm
 import React, { useMemo } from 'react';
 import { useStore } from '@nanostores/react';
 import PriceWas from './PriceWas';
-import { cartItems, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../store/cart';
+import { cartItems, removeFromCart, updateQuantity, updateCartItemVariation, calculateComboDiscount, calculateSweater2x1Breakdown, calculateSweater2x1Discount, refreshCartPrices, isGiftCardOnlyCart, type CartItem } from '../store/cart';
 import { formatCop, formatGiftCardRecipientLine, isGiftCard, truncateGiftCardMessage } from '../lib/giftCard';
 import { userSession } from '../store/user';
 import { redirectToCheckout } from '../utils/checkout';
@@ -83,6 +83,10 @@ React.useEffect(() => {
 
     const discount = useMemo(() => {
         return calculateComboDiscount(items);
+    }, [items]);
+
+    const sweater2x1Breakdown = useMemo(() => {
+        return calculateSweater2x1Breakdown(items);
     }, [items]);
 
     const sweater2x1Discount = useMemo(() => {
@@ -472,10 +476,16 @@ React.useEffect(() => {
                                 <span>−${new Intl.NumberFormat('es-CO').format(armaTuBlackDiscount)}</span>
                             </div>
                         )}
-                        {sweater2x1Discount > 0 && (
+                        {sweater2x1Breakdown.escalera > 0 && (
                                 <div className="summary-row" style={{ color: '#d9534f' }}>
                                     <span>🎁 2x1 Suéter Escalera</span>
-                                    <span>-${new Intl.NumberFormat('es-CO').format(sweater2x1Discount)}</span>
+                                    <span>-${new Intl.NumberFormat('es-CO').format(sweater2x1Breakdown.escalera)}</span>
+                                </div>
+                            )}
+                        {sweater2x1Breakdown.rombo > 0 && (
+                                <div className="summary-row" style={{ color: '#d9534f' }}>
+                                    <span>🎁 2x1 Suéter Rombo</span>
+                                    <span>-${new Intl.NumberFormat('es-CO').format(sweater2x1Breakdown.rombo)}</span>
                                 </div>
                             )}
                             <div className="summary-row">
