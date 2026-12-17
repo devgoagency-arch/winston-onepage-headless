@@ -137,6 +137,11 @@ if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
                 } catch (e) {}
             })();
         </script>
+        <!-- wh_attr: captura atribución de anuncios en cookie y localStorage -->
+        <script>
+            import { captureWhAttr } from "../utils/whAttribution";
+            captureWhAttr();
+        </script>
         {noindex && <meta name="robots" content="noindex, nofollow" />}
         <meta name="description" content={seo.description} />
         <meta name="viewport" content="width=device-width" />

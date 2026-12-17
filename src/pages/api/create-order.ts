@@ -9,6 +9,7 @@ import {
     sanitizeGiftCardPersonalization,
     validateCustomGiftCardAmount,
 } from '../../lib/giftCard';
+import { resolveRequestAttr, buildCheckoutExtensions } from '../../utils/whAttribution';
 
 // ── Addi Direct API Helpers ─────────────────────────────────────────────────
 async function getAddiToken(): Promise<string> {
@@ -307,6 +308,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
                 }
             }
         }
+        const attr = resolveRequestAttr(request.headers.get('cookie'), body.wh_attr);
         const WC_URL = PUBLIC_WP_URL;
 
         // Capturar cabeceras reales del navegador para evitar bloqueos antifraude de Addi
@@ -501,6 +503,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             },
             customer_note: body.order_notes || '',
             ...(paymentMethodId ? { payment_method: paymentMethodId } : {}),
+            ...(attr ? { extensions: buildCheckoutExtensions(undefined, attr) } : {}),
             meta_data: [
                 ...validatedUtms,
                 { key: 'billing_cedula', value: body.document_id },

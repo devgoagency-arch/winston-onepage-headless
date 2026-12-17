@@ -635,6 +635,18 @@ export default function CheckoutPage() {
                 }
             } catch (_) { /* ignore corrupt storage */ }
 
+            // Atribución de anuncios (wh_attr) capturada en Layout.astro
+            let wh_attr: Record<string, unknown> | undefined;
+            try {
+                const rawAttr = localStorage.getItem('wh_attr');
+                if (rawAttr) {
+                    const parsedAttr = JSON.parse(rawAttr);
+                    if (parsedAttr && typeof parsedAttr === 'object' && !Array.isArray(parsedAttr) && Object.keys(parsedAttr).length > 0) {
+                        wh_attr = parsedAttr;
+                    }
+                }
+            } catch (_) { /* ignore corrupt storage */ }
+
             const { payment_method: selectedPaymentMethod, ...payloadFormWithoutPayment } = payloadForm;
 
             const payload = {
@@ -643,6 +655,7 @@ export default function CheckoutPage() {
                 shipping_cost: shippingCost,
                 coupon_code: appliedCoupon?.code || null,
                 ...(utm_data ? { utm_data } : {}),
+                ...(wh_attr ? { wh_attr } : {}),
                 items: items.map(item => {
                     const baseProductId = item.product_id || Number(String(item.key).split('-')[0]);
                     const variationId = item.id !== baseProductId ? item.id : 0;
