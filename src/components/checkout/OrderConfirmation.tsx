@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { clearCart } from '../../store/cart';
 import { trackMetaEvent } from '../../utils/metaPixel';
+import { shouldShowGcrOptin, showGcrOptin } from '../../utils/googleCustomerReviews';
 
 const parseColPrice = (val: any): number => {
     if (!val) return 0;
@@ -86,12 +87,18 @@ export default function OrderConfirmation() {
 
                     if (orderData?.id) {
                         setOrder(orderData);
+
+                        const canShowGcr = shouldShowGcrOptin(orderData, window.location.hostname);
+                        if (canShowGcr) {
+                            showGcrOptin(orderData);
+                        }
                         
                         let isTracked = false;
                         try {
                             isTracked = localStorage.getItem('tracked_order_' + orderData.id) === 'true';
                         } catch(e) {}
                         
+                        let retryScheduled = false;
                         if (!isTracked) {
                             const validStatuses = ['processing', 'completed', 'transaccion-aprobada'];
                             const isZeroOrder = parseColPrice(orderData.total) === 0;
@@ -103,12 +110,25 @@ export default function OrderConfirmation() {
                                 triggerTracking(orderData);
                             } else if (isPending && attempts < 7) {
                                 // Reintento cada 2s hasta ~14s (7 intentos)
+                                retryScheduled = true;
                                 setTimeout(() => checkOrder(attempts + 1), 2000);
                             } else if (isPending && isApprovedInUrl) {
                                 // Si agotó reintentos y sigue pending, pero la URL de Mercado Pago dice approved
                                 triggerTracking(orderData);
                             } else {
                                 console.log('[Tracking Debug] Compra no trackeada debido a estado:', orderData.status);
+                            }
+                        }
+
+                        if (!retryScheduled && !canShowGcr && orderData.status === 'pending' && attempts < 7) {
+                            let gcrShown = Boolean((window as any).__whGcrOptinTriggered);
+                            if (!gcrShown) {
+                                try {
+                                    gcrShown = localStorage.getItem('gcr_optin_' + orderData.id) === '1';
+                                } catch(e) {}
+                            }
+                            if (!gcrShown && window.location.hostname === 'www.winstonandharrystore.com') {
+                                setTimeout(() => checkOrder(attempts + 1), 2000);
                             }
                         }
                     } else {
