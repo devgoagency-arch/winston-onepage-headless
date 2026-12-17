@@ -1,4 +1,5 @@
 import { getSnapshotHomeBannerRaw } from './snapshot';
+import { stripInternalUtms } from '../utils/gaInternalTracking';
 
 export interface HomeBannerData {
     hero: {
@@ -73,7 +74,7 @@ function parsePost(post: any): HomeBannerData {
             title:          m.hero_title         || FALLBACK.hero.title,
             subtitle:       m.hero_subtitle      || FALLBACK.hero.subtitle,
             cta_label:      m.hero_cta_label     || FALLBACK.hero.cta_label,
-            cta_href:       m.hero_cta_href      || FALLBACK.hero.cta_href,
+            cta_href:       stripInternalUtms(m.hero_cta_href || FALLBACK.hero.cta_href),
             eyebrow_color:  m.hero_eyebrow_color  || FALLBACK.hero.eyebrow_color,
             title_color:    m.hero_title_color    || FALLBACK.hero.title_color,
             subtitle_color: m.hero_subtitle_color || FALLBACK.hero.subtitle_color,
@@ -84,14 +85,14 @@ function parsePost(post: any): HomeBannerData {
             title:     m.left_title     || FALLBACK.left.title,
             subtitle:  m.left_subtitle  || FALLBACK.left.subtitle,
             cta_label: m.left_cta_label || FALLBACK.left.cta_label,
-            cta_href:  m.left_cta_href  || FALLBACK.left.cta_href,
+            cta_href:  stripInternalUtms(m.left_cta_href || FALLBACK.left.cta_href),
         },
         right: {
             image:     m.right_image     || FALLBACK.right.image,
             title:     m.right_title     || FALLBACK.right.title,
             subtitle:  m.right_subtitle  || FALLBACK.right.subtitle,
             cta_label: m.right_cta_label || FALLBACK.right.cta_label,
-            cta_href:  m.right_cta_href  || FALLBACK.right.cta_href,
+            cta_href:  stripInternalUtms(m.right_cta_href || FALLBACK.right.cta_href),
         },
     };
 }

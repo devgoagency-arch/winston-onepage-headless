@@ -7,10 +7,6 @@ Disallow: /checkout
 Disallow: /mi-cuenta
 Disallow: /api/
 
-# Bloquear TODAS las URLs parametrizadas (filtros, orden, precios)
-Disallow: /*?*
-Disallow: /*&*
-
 # Bloquear archivos de analiticas
 Disallow: /~partytown/
 

@@ -1,0 +1,73 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import Header from '../../../components/Header.astro';
+import Footer from '../../../components/Footer.astro';
+import BlogList from '../../../components/BlogList.astro';
+import { PUBLIC_WP_URL } from '../../../lib/woocommerce';
+import {
+  BLOG_PER_PAGE,
+  getBlogPageCanonical,
+  getBlogPagePath,
+  parsePositivePage,
+} from '../../../lib/blogPagination';
+
+export const prerender = false;
+
+const categoryId = Astro.url.searchParams.get('categoria') || '';
+const parsedPage = parsePositivePage(Astro.params.page);
+
+// /blog/pagina/1 o páginas inválidas redirigen a /blog
+if (!parsedPage || parsedPage === 1) {
+  return Astro.redirect(getBlogPagePath(1, categoryId), 301);
+}
+
+const page = parsedPage;
+let postsUrl = `${PUBLIC_WP_URL}/wp-json/wp/v2/posts?per_page=${BLOG_PER_PAGE}&page=${page}&_embed&status=publish`;
+if (categoryId) postsUrl += `&categories=${encodeURIComponent(categoryId)}`;
+
+let posts: any[] = [];
+let totalPages = 1;
+let categories: any[] = [];
+
+try {
+  const [postsRes, categoriesRes] = await Promise.all([
+    fetch(postsUrl),
+    fetch(`${PUBLIC_WP_URL}/wp-json/wp/v2/categories?per_page=100&hide_empty=true`),
+  ]);
+  if (postsRes.ok) {
+    posts = await postsRes.json();
+    totalPages = Number(postsRes.headers.get('X-WP-TotalPages') || 1);
+  } else if (postsRes.status === 400) {
+    // WordPress devuelve 400 rest_post_invalid_page_number cuando se excede X-WP-TotalPages
+    return Astro.redirect(getBlogPagePath(1, categoryId), 302);
+  }
+  if (categoriesRes.ok) {
+    categories = await categoriesRes.json();
+  }
+} catch (e) {
+  console.error('Error fetching blog paginated posts:', e);
+}
+
+if (totalPages >= 1 && page > totalPages) {
+  return Astro.redirect(getBlogPagePath(totalPages, categoryId), 302);
+}
+
+const canonical = getBlogPageCanonical(page);
+const seoData = {
+  title: `Blog — Página ${page} | Winston & Harry`,
+  description: `Artículos de moda, tendencias y el mundo del cuero artesanal colombiano — página ${page}.`,
+  canonical,
+};
+---
+
+<Layout seoData={seoData} title={seoData.title} description={seoData.description} canonical={canonical}>
+  <Header />
+  <BlogList
+    posts={posts}
+    categories={categories}
+    page={page}
+    totalPages={totalPages}
+    categoryId={categoryId}
+  />
+  <Footer />
+</Layout>

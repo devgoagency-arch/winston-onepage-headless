@@ -207,6 +207,20 @@ const schemaPrice =
     ? parseFloat(product.prices.price) / (10 ** (product.prices?.currency_minor_unit || 0))
     : parseFloat(product?.price || product?.regular_price || '0');
 
+const nowDate = new Date();
+const buildIsoDate = nowDate.toISOString().split('T')[0];
+const priceValidUntilDate = new Date(
+  nowDate.getFullYear() + 1,
+  nowDate.getMonth(),
+  nowDate.getDate()
+).toISOString().split('T')[0];
+const rawModified = product?.date_modified || product?.date_created;
+const parsedModified = rawModified ? new Date(rawModified) : null;
+const offerValidFrom =
+  parsedModified && !Number.isNaN(parsedModified.getTime()) && parsedModified <= nowDate
+    ? parsedModified.toISOString().split('T')[0]
+    : buildIsoDate;
+
 const schemaData = (product && schemaPrice > 0 && !isNaN(schemaPrice))
   ? {
       "@context": "https://schema.org",
@@ -229,9 +243,8 @@ const schemaData = (product && schemaPrice > 0 && !isNaN(schemaPrice))
         "@type": "Offer",
         "price": schemaPrice,
         "priceCurrency": "COP",
-        "priceValidUntil": new Date(
-          new Date().setFullYear(new Date().getFullYear() + 1)
-        ).toISOString().split('T')[0],
+        "validFrom": offerValidFrom,
+        "priceValidUntil": priceValidUntilDate,
         "availability": product.stock_status === "instock"
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
@@ -241,7 +254,8 @@ const schemaData = (product && schemaPrice > 0 && !isNaN(schemaPrice))
           "applicableCountry": "CO",
           "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
           "merchantReturnDays": 30,
-          "returnMethod": "https://schema.org/ReturnByMail"
+          "returnMethod": "https://schema.org/ReturnByMail",
+          "returnFees": "https://schema.org/FreeReturn"
         },
         "shippingDetails": {
           "@type": "OfferShippingDetails",

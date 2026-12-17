@@ -8,7 +8,16 @@ const now = Date.now();
 const live = CAMPANA_NAVIDAD.activa && now >= Date.parse(CAMPANA_NAVIDAD.fecha_inicio) && now <= Date.parse(CAMPANA_NAVIDAD.fecha_fin);
 ---
 <section class="nav-home-hero" aria-label="Regalos de Navidad para hombre">
-    <a class="nav-home-link" href="/regalos-para-hombre" tabindex="-1" aria-hidden="true">
+    <a
+        class="nav-home-link"
+        href="/regalos-para-hombre"
+        tabindex="-1"
+        aria-hidden="true"
+        data-ga-event="click_banner_home"
+        data-ga-ubicacion="home_hero_navidad_bg"
+        data-ga-texto="Regalos de Navidad para hombre"
+        data-ga-destino="/regalos-para-hombre"
+    >
         <picture class="nav-home-bg">
             <source media="(max-width: 767px)" type="image/avif" srcset={`${IMG}-mob.avif`} />
             <source media="(max-width: 767px)" type="image/webp" srcset={`${IMG}-mob.webp`} />
@@ -21,8 +30,22 @@ const live = CAMPANA_NAVIDAD.activa && now >= Date.parse(CAMPANA_NAVIDAD.fecha_i
         <h2 class="nav-home-title">Regalos de Navidad para hombre</h2>
         <p class="nav-home-sub">Zapatos de cuero, suéteres, maletas y accesorios para regalar esta Navidad.</p>
         <div class="nav-home-ctas">
-            <a class="nav-home-cta is-primary" href="/regalos-para-hombre">Ver regalos</a>
-            <a class="nav-home-cta" href="/regalos-para-hombre?campaigntab=precio-200#favoritos-sticky">Menos de $200K</a>
+            <a
+                class="nav-home-cta is-primary"
+                href="/regalos-para-hombre"
+                data-ga-event="click_banner_home"
+                data-ga-ubicacion="home_hero_navidad_cta_primary"
+                data-ga-texto="Ver regalos"
+                data-ga-destino="/regalos-para-hombre"
+            >Ver regalos</a>
+            <a
+                class="nav-home-cta"
+                href="/regalos-para-hombre?campaigntab=precio-200#favoritos-sticky"
+                data-ga-event="click_banner_home"
+                data-ga-ubicacion="home_hero_navidad_cta_secondary"
+                data-ga-texto="Menos de $200K"
+                data-ga-destino="/regalos-para-hombre?campaigntab=precio-200#favoritos-sticky"
+            >Menos de $200K</a>
         </div>
     </div>
 </section>

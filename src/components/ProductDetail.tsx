@@ -1158,7 +1158,7 @@ export default function ProductDetail({ initialProduct }: Props) {
                 <details>
                   <summary>Envío y Cambios</summary>
                   <div className="dropdown-inner">
-                    <p>Entrega estándar gratuita en todos los pedidos. Cambios disponibles dentro de los 15 días.</p>
+                    <p>Envío gratis en pedidos desde $100.000 COP. Tienes 30 días desde la entrega para cambios o devoluciones; el envío de la devolución es gratis y es pagado por Winston &amp; Harry.</p>
                   </div>
                 </details>
               </div>

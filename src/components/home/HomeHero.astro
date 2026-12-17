@@ -38,7 +38,15 @@ const mobileUrl = image_mobile || image_desktop;
 
 <section class="hh" aria-label="Winston & Harry — destacado">
   <!-- Imagen de fondo con versión desktop/mobile -->
-  <a href={cta_href} class="hh__link" aria-label={title}>
+  <a
+    href={cta_href}
+    class="hh__link"
+    aria-label={title}
+    data-ga-event="click_banner_home"
+    data-ga-ubicacion="home_hero_bg"
+    data-ga-texto={title}
+    data-ga-destino={cta_href}
+  >
     <picture>
       <source media="(max-width: 767px)" srcset={mobileUrl} />
       <source media="(min-width: 768px)"  srcset={image_desktop} />
@@ -68,6 +76,10 @@ const mobileUrl = image_mobile || image_desktop;
       href={cta_href}
       class="hh__cta hh__anim"
       style={`color:${cta_color};border-color:${cta_color};--delay:0.95s`}
+      data-ga-event="click_banner_home"
+      data-ga-ubicacion="home_hero_cta"
+      data-ga-texto={cta_label}
+      data-ga-destino={cta_href}
     >{cta_label}</a>
   </div>
 </section>

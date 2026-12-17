@@ -198,6 +198,8 @@ if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
         <slot />
         <CookieBanner />
         <script>
+          import { buildInternalClickPayload } from "../utils/gaInternalTracking";
+
           document.addEventListener('astro:page-load', () => {
             window.dataLayer = window.dataLayer || [];
             window.dataLayer.push({
@@ -206,6 +208,25 @@ if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
               page_title: document.title
             });
           });
+
+          if (!(window as any).__whGaInternalClickBound) {
+            (window as any).__whGaInternalClickBound = true;
+            document.addEventListener('click', (event) => {
+              const target = event.target instanceof Element ? event.target.closest('[data-ga-event]') : null;
+              if (!(target instanceof HTMLElement)) return;
+
+              const payload = buildInternalClickPayload({
+                event: target.dataset.gaEvent,
+                ubicacion: target.dataset.gaUbicacion,
+                texto: target.dataset.gaTexto || target.textContent,
+                destino: target.dataset.gaDestino || target.getAttribute('href'),
+              });
+              if (!payload) return;
+
+              (window as any).dataLayer = (window as any).dataLayer || [];
+              (window as any).dataLayer.push(payload);
+            });
+          }
         </script>
     </body>
 

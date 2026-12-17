@@ -27,7 +27,14 @@ const panels = [left, right];
 <section class="sp" aria-label="Explora por categoría">
   {panels.map((panel, i) => (
     <RevealOnView delayMs={i * 120}>
-      <a href={panel.cta_href} class="sp__panel">
+      <a
+        href={panel.cta_href}
+        class="sp__panel"
+        data-ga-event="click_banner_home"
+        data-ga-ubicacion={i === 0 ? 'home_split_left' : 'home_split_right'}
+        data-ga-texto={panel.title}
+        data-ga-destino={panel.cta_href}
+      >
         <img
           src={panel.image}
           alt={panel.title}

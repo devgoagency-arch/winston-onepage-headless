@@ -1,0 +1,289 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import logoImg from '../assets/logo-w-h-vertical.png';
+import {
+  BIO_LINKS,
+  BIO_SOCIALS,
+  BIO_SUBTITLE,
+  buildLinkUrl,
+} from '../lib/links';
+
+const resolvedLinks = BIO_LINKS.map((item) => ({
+  ...item,
+  finalUrl: buildLinkUrl(item),
+}));
+---
+
+<Layout
+  title="Winston & Harry | Links"
+  description="Enlaces oficiales de Winston & Harry — Zapatos de cuero, ropa y accesorios 100% hechos a mano en Colombia."
+  canonical="https://www.winstonandharrystore.com/links"
+>
+  <main class="bio-page">
+    <div class="bio-shell">
+      <header class="bio-header">
+        <a
+          href="https://www.winstonandharrystore.com/"
+          class="bio-logo-wrap"
+          aria-label="Winston & Harry"
+        >
+          <Image
+            src={logoImg}
+            alt="Winston & Harry"
+            width={132}
+            height={132}
+            class="bio-logo"
+            loading="eager"
+          />
+        </a>
+        <h1 class="bio-title">Winston &amp; Harry</h1>
+        <p class="bio-subtitle">{BIO_SUBTITLE}</p>
+      </header>
+
+      <nav class="bio-links" aria-label="Enlaces principales">
+        {resolvedLinks.map((item, idx) => (
+          <a
+            href={item.finalUrl}
+            class={`bio-btn${idx === 0 ? ' bio-btn--featured' : ''}`}
+            target={item.external ? '_blank' : undefined}
+            rel={item.external ? 'noopener noreferrer' : undefined}
+            data-bio-click
+            data-bio-id={item.id}
+            data-bio-label={item.label}
+            data-bio-dest={item.href}
+          >
+            <span class="bio-btn__label">{item.label}</span>
+            <span class="bio-btn__arrow" aria-hidden="true">→</span>
+          </a>
+        ))}
+      </nav>
+
+      <footer class="bio-footer" aria-label="Redes sociales">
+        <ul class="bio-socials">
+          {BIO_SOCIALS.map((social) => {
+            const isMail = social.href.startsWith('mailto:');
+            return (
+              <li>
+                <a
+                  href={social.href}
+                  class="bio-social-link"
+                  aria-label={social.label}
+                  title={social.label}
+                  target={isMail ? undefined : '_blank'}
+                  rel={isMail ? undefined : 'noopener noreferrer'}
+                  data-bio-click
+                  data-bio-id={`social_${social.id}`}
+                  data-bio-label={social.label}
+                  data-bio-dest={social.href}
+                >
+                  {social.id === 'facebook' && <i class="fab fa-facebook-f" aria-hidden="true" />}
+                  {social.id === 'instagram' && <i class="fab fa-instagram" aria-hidden="true" />}
+                  {social.id === 'tiktok' && <i class="fab fa-tiktok" aria-hidden="true" />}
+                  {social.id === 'youtube' && <i class="fab fa-youtube" aria-hidden="true" />}
+                  {social.id === 'email' && <i class="fas fa-envelope" aria-hidden="true" />}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        <p class="bio-brand-note">Bogotá · Envíos a toda Colombia</p>
+      </footer>
+    </div>
+  </main>
+</Layout>
+
+<script>
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-bio-click]') : null;
+    if (!(target instanceof HTMLAnchorElement)) return;
+
+    const w = window as any;
+    w.dataLayer = w.dataLayer || [];
+    w.dataLayer.push({
+      event: 'click_link_bio',
+      ubicacion: target.dataset.bioId || '',
+      texto: target.dataset.bioLabel || target.textContent?.trim() || '',
+      destino: target.dataset.bioDest || target.getAttribute('href') || '',
+    });
+  });
+</script>
+
+<style>
+  .bio-page {
+    min-height: 100svh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2.5rem 1.25rem 3.5rem;
+    background:
+      radial-gradient(circle at top, rgba(177, 145, 95, 0.14), transparent 55%),
+      linear-gradient(180deg, #f6f4ef 0%, var(--color-white) 100%);
+  }
+
+  .bio-shell {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .bio-header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .bio-logo-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1px solid rgba(21, 83, 56, 0.14);
+    box-shadow: 0 10px 28px rgba(21, 83, 56, 0.08);
+    padding: 0.75rem;
+  }
+
+  .bio-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .bio-title {
+    font-family: var(--font-titles);
+    font-size: 1.55rem;
+    color: var(--color-green);
+    letter-spacing: 1px;
+    line-height: 1.2;
+    margin-top: 0.25rem;
+  }
+
+  .bio-subtitle {
+    font-family: var(--font-paragraphs);
+    font-size: 0.88rem;
+    color: #4a4a4a;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .bio-links {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .bio-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.05rem 1.3rem;
+    background: #fff;
+    color: var(--color-green);
+    border: 1.5px solid rgba(21, 83, 56, 0.28);
+    border-radius: 6px;
+    font-family: var(--font-paragraphs);
+    font-size: 0.94rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    box-shadow: 0 4px 14px rgba(18, 18, 18, 0.04);
+    transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .bio-btn:hover,
+  .bio-btn:focus-visible {
+    background: var(--color-green);
+    color: #fff;
+    border-color: var(--color-green);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(21, 83, 56, 0.16);
+    outline: none;
+  }
+
+  .bio-btn--featured {
+    background: var(--color-green);
+    color: #fff;
+    border-color: var(--color-green);
+  }
+
+  .bio-btn--featured:hover,
+  .bio-btn--featured:focus-visible {
+    background: var(--color-beige);
+    border-color: var(--color-beige);
+    color: #fff;
+  }
+
+  .bio-btn__label {
+    text-align: left;
+    line-height: 1.35;
+  }
+
+  .bio-btn__arrow {
+    font-size: 1rem;
+    flex-shrink: 0;
+    opacity: 0.8;
+    transition: transform 0.2s ease;
+  }
+
+  .bio-btn:hover .bio-btn__arrow,
+  .bio-btn:focus-visible .bio-btn__arrow {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+
+  .bio-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.25rem;
+  }
+
+  .bio-socials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .bio-social-link {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    color: var(--color-green);
+    border: 1px solid rgba(21, 83, 56, 0.2);
+    font-size: 1.05rem;
+    transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .bio-social-link:hover,
+  .bio-social-link:focus-visible {
+    background: var(--color-green);
+    color: #fff;
+    border-color: var(--color-green);
+    transform: translateY(-2px);
+    outline: none;
+  }
+
+  .bio-brand-note {
+    font-size: 0.75rem;
+    color: #6b6b6b;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+</style>

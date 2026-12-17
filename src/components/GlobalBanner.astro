@@ -44,7 +44,15 @@ const xmasAtBuild = !activeAtBuild && xmasEnabled && now >= xmasStart && now < x
     </script>
 ) : (
     <>
-        <a class="cintillo-global cintillo-navidad" data-active-at-build={xmasAtBuild} href="/regalos-para-hombre">
+        <a
+            class="cintillo-global cintillo-navidad"
+            data-active-at-build={xmasAtBuild}
+            href="/regalos-para-hombre"
+            data-ga-event="click_cintillo"
+            data-ga-ubicacion="cintillo_navidad"
+            data-ga-texto="Lista de regalos de Navidad · Ver regalos"
+            data-ga-destino="/regalos-para-hombre"
+        >
             <span class="desktop-only">🎁 Lista de regalos de Navidad · zapatos de cuero, suéteres, maletas y accesorios</span>
             <span class="mobile-only">🎁 Lista de regalos de Navidad</span>
             <span class="cintillo-cta">Ver regalos →</span>
