@@ -76,6 +76,7 @@ export function createSitemapFilter({
     '/experiencia',
     '/buscar',
     '/tienda',
+    '/look',
     '/review-',
     '/bono/tarjeta',
     'uncategorized',
@@ -105,8 +106,8 @@ export function createSitemapFilter({
 
     if (
       excludedPatterns.some((pattern) => {
-        if (pattern === '/api') {
-          return normalizedPath === '/api' || normalizedPath.startsWith('/api/');
+        if (pattern === '/api' || pattern === '/look') {
+          return normalizedPath === pattern || normalizedPath.startsWith(`${pattern}/`);
         }
         return normalizedPath.includes(pattern) || page.includes(pattern);
       })

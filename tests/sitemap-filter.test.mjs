@@ -44,6 +44,8 @@ test('sitemapFilter excluye /review-*, /gracias y páginas internas no indexable
     'https://www.winstonandharrystore.com/mi-cuenta/pedidos',
     'https://www.winstonandharrystore.com/lista-de-deseos',
     'https://www.winstonandharrystore.com/buscar',
+    'https://www.winstonandharrystore.com/look',
+    'https://www.winstonandharrystore.com/look/armar',
     'https://www.winstonandharrystore.com/api/products',
     'https://www.winstonandharrystore.com/bono/tarjeta',
     'https://www.winstonandharrystore.com/productos/bono-de-regalo',
@@ -69,6 +71,7 @@ test('sitemapFilter incluye blog, paginación de blog, /links y productos válid
     'https://www.winstonandharrystore.com/blog/zapatos-blancos-para-hombre-como-usarlos-sin-cometer-errores',
     'https://www.winstonandharrystore.com/links',
     'https://www.winstonandharrystore.com/productos/norfolk',
+    'https://www.winstonandharrystore.com/blog/mejor-look-hombre',
     'https://www.winstonandharrystore.com/categoria/zapatos-cuero-hombre',
   ];
 

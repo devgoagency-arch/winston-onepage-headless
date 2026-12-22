@@ -1,0 +1,170 @@
+---
+export const prerender = false;
+
+import Layout from "../../layouts/Layout.astro";
+import Header from "../../components/Header.astro";
+import Footer from "../../components/Footer.astro";
+import ProductCard from "../../components/ProductCard";
+import {
+    getSnapshotProductBySlug,
+    getSnapshotProductById,
+    toLightweightProduct,
+} from "../../lib/snapshot";
+
+Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+
+const url = new URL(Astro.request.url);
+const rawParams = url.searchParams.getAll("p");
+
+const tokens = rawParams
+    .flatMap((value) => value.split(","))
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+
+const seenIds = new Set<number>();
+const products: any[] = [];
+
+for (const token of tokens) {
+    let found: any = null;
+    if (/^\d+$/.test(token)) {
+        found = getSnapshotProductById(token) || getSnapshotProductBySlug(token);
+    } else {
+        found = getSnapshotProductBySlug(token);
+    }
+
+    if (found && !seenIds.has(Number(found.id))) {
+        seenIds.add(Number(found.id));
+        products.push(toLightweightProduct(found));
+    }
+}
+---
+
+<Layout title="Look total | Winston & Harry" noindex={true}>
+    <Header />
+
+    <main class="look-page">
+        <section class="look-banner">
+            <div class="look-banner-inner">
+                <h1 class="look-title">Look total</h1>
+            </div>
+        </section>
+
+        <section class="look-grid-section">
+            {
+                products.length > 0 ? (
+                    <div class="grid-4x3">
+                        {products.map((product) => (
+                            <ProductCard client:load product={product} />
+                        ))}
+                    </div>
+                ) : (
+                    <div class="look-empty">
+                        <p class="look-empty-message">
+                            No encontramos productos para este look
+                        </p>
+                        <a href="/tienda" class="look-empty-btn">
+                            Ir a la tienda
+                        </a>
+                    </div>
+                )
+            }
+        </section>
+    </main>
+
+    <Footer />
+</Layout>
+
+<style is:global>
+    .look-page {
+        padding-top: 90px;
+        min-height: 70vh;
+        background-color: #ffffff;
+    }
+
+    .look-banner {
+        padding: 1.5rem 2rem;
+        background-color: #f9f9f9;
+        border-bottom: 1px solid #eee;
+        text-align: center;
+    }
+
+    .look-banner-inner {
+        max-width: var(--max-width);
+        margin: 0 auto;
+    }
+
+    .look-title {
+        font-family: var(--font-titles);
+        font-size: 1.4rem;
+        letter-spacing: 3px;
+        color: #121212;
+        margin: 0;
+        text-transform: none;
+    }
+
+    .look-grid-section {
+        padding: 0 !important;
+    }
+
+    .look-page .grid-4x3 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0;
+        width: 100%;
+    }
+
+    .look-empty {
+        text-align: center;
+        padding: 5rem 1.5rem;
+    }
+
+    .look-empty-message {
+        font-family: var(--font-paragraphs);
+        font-size: 1.05rem;
+        color: #555;
+        margin-bottom: 1.75rem;
+    }
+
+    .look-empty-btn {
+        display: inline-block;
+        padding: 0.9rem 2.2rem;
+        border: 1px solid #121212;
+        color: #121212;
+        text-decoration: none;
+        font-family: var(--font-titles);
+        font-size: 0.85rem;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        transition: all 0.25s ease;
+    }
+
+    .look-empty-btn:hover {
+        background-color: #121212;
+        color: #ffffff;
+    }
+
+    @media (max-width: 1024px) {
+        .look-page .grid-4x3 {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+
+    @media (max-width: 768px) {
+        .look-page {
+            padding-top: 60px;
+        }
+
+        .look-banner {
+            padding: 1.15rem 1rem;
+        }
+
+        .look-title {
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+        }
+
+        .look-page .grid-4x3 {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+</style>
