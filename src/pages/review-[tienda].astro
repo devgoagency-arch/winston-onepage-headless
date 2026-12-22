@@ -1,8 +1,9 @@
 ---
 // /review-unicentro, /review-retiro, /review-santabarbara y /review-palatino (URLs de los tent cards).
-// Antes eran redirects 301 directos a Google y GA4 no veía el escaneo. Ahora la página registra el
-// evento en dataLayer y luego lleva a la reseña de Google. Página propia, sin Layout: GTM debe cargar
-// de inmediato (en el Layout espera 2 s después de load) y el cliente no tiene que ver nada más.
+// Antes eran redirects 301 directos a Google y GA4 no veía el escaneo. Ahora la página envía el evento
+// directamente a GA4 vía sendBeacon (con respaldo fetch keepalive), empuja también al dataLayer y luego
+// lleva a la reseña de Google. Página propia, sin Layout: GTM debe cargar de inmediato (en el Layout
+// espera 2 s después de load) y el cliente no tiene que ver nada más.
 import { TIENDAS } from '../config/experiencia';
 
 export function getStaticPaths() {
@@ -21,6 +22,7 @@ export function getStaticPaths() {
 }
 
 const { id, nombre, destino } = Astro.props;
+const gaMeasurementId = 'G-XTDEXLGJQZ';
 const evento = { event: 'postpurchase_tent_card_scan', origen: 'tent_card', tienda_origen: id, tienda: id, destino };
 ---
 
@@ -33,7 +35,7 @@ const evento = { event: 'postpurchase_tent_card_scan', origen: 'tent_card', tien
         <title>Deja tu reseña | Winston & Harry {nombre}</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <noscript><meta http-equiv="refresh" content={`0; url=${destino}`} /></noscript>
-        <script is:inline define:vars={{ evento, destino }}>
+        <script is:inline define:vars={{ evento, destino, gaMeasurementId }}>
             (function () {
                 var ido = false;
                 function ir() {
@@ -41,11 +43,79 @@ const evento = { event: 'postpurchase_tent_card_scan', origen: 'tent_card', tien
                     ido = true;
                     window.location.replace(destino);
                 }
+                // Respaldo máximo duro para nunca quedarse colgado.
+                setTimeout(ir, 2000);
+
+                function leerCookie(nombre) {
+                    try {
+                        var partes = (document.cookie || '').split(';');
+                        for (var i = 0; i < partes.length; i++) {
+                            var item = partes[i].trim();
+                            if (item.indexOf(nombre + '=') === 0) {
+                                return decodeURIComponent(item.slice(nombre.length + 1));
+                            }
+                        }
+                    } catch (e) {}
+                    return '';
+                }
+
+                function obtenerCid() {
+                    var ga = leerCookie('_ga');
+                    var match = ga.match(/^GA1\.\d+\.(\d+\.\d+)$/);
+                    if (match) return match[1];
+                    var cid = Math.floor(Math.random() * 2147483647) + '.' + Math.floor(Date.now() / 1000);
+                    try {
+                        document.cookie = '_ga=GA1.1.' + cid + '; path=/; max-age=63072000; SameSite=Lax';
+                    } catch (e) {}
+                    return cid;
+                }
+
+                function obtenerSid() {
+                    var sufijo = gaMeasurementId.replace(/^G-/, '');
+                    var raw = leerCookie('_ga_' + sufijo);
+                    if (!raw) return '';
+                    var gs1 = raw.match(/^GS1\.\d+\.(\d+)/);
+                    if (gs1) return gs1[1];
+                    var gs2 = raw.match(/^GS2\.\d+\.(?:[^$]*\$)*s(\d+)/);
+                    if (gs2) return gs2[1];
+                    return '';
+                }
+
+                try {
+                    var params = new URLSearchParams({
+                        v: '2',
+                        tid: gaMeasurementId,
+                        cid: obtenerCid(),
+                        en: 'postpurchase_tent_card_scan',
+                        dl: window.location.href,
+                        dt: document.title,
+                        'ep.origen': evento.origen,
+                        'ep.tienda_origen': evento.tienda_origen,
+                        'ep.tienda': evento.tienda,
+                        'ep.destino': evento.destino,
+                    });
+                    var sid = obtenerSid();
+                    if (sid) params.set('sid', sid);
+                    var query = new URLSearchParams(window.location.search);
+                    if (query.get('debug_mode') === '1') params.set('_dbg', '1');
+
+                    var collectUrl = 'https://www.google-analytics.com/g/collect?' + params.toString();
+                    var enviado = false;
+                    if (navigator && typeof navigator.sendBeacon === 'function') {
+                        enviado = navigator.sendBeacon(collectUrl, '');
+                    }
+                    if (!enviado && typeof fetch === 'function') {
+                        fetch(collectUrl, { method: 'POST', keepalive: true, mode: 'no-cors' }).catch(function () {});
+                    }
+                } catch (e) {}
+
                 window.dataLayer = window.dataLayer || [];
                 window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-                // GTM llama eventCallback cuando terminó sus etiquetas; si GTM no carga (bloqueador, red), sale igual.
-                window.dataLayer.push(Object.assign({}, evento, { eventCallback: ir, eventTimeout: 1500 }));
-                setTimeout(ir, 2000);
+                // Hoy GTM-NRK6FQ5N no tiene etiqueta para postpurchase_tent_card_scan; se mantiene el push
+                // sin eventCallback como referencia (si se crea un activador en GTM, excluir este evento para evitar duplicados).
+                window.dataLayer.push(Object.assign({}, evento));
+
+                setTimeout(ir, 400);
             })();
         </script>
         <script is:inline async src="https://www.googletagmanager.com/gtm.js?id=GTM-NRK6FQ5N"></script>

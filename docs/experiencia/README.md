@@ -49,9 +49,12 @@ Todos los eventos llevan además `tienda_origen`: la tienda del QR/NFC (`?tienda
 
 Los tent cards de cada tienda apuntan a `/review-unicentro`, `/review-retiro`, `/review-santabarbara` y
 `/review-palatino`. Antes eran redirects 301 a Google y GA4 no veía el escaneo. Ahora son páginas
-(`src/pages/review-[tienda].astro`) que cargan GTM de inmediato, envían `postpurchase_tent_card_scan` y llevan a la
-reseña de Google cuando GTM termina, o a los 2 s si GTM no carga. En local la visita llegó a GA4 a los ~0,23 s y la
-página salió a los ~0,45 s.
+(`src/pages/review-[tienda].astro`) que envían `postpurchase_tent_card_scan` directamente a GA4 (`G-XTDEXLGJQZ`)
+vía `navigator.sendBeacon` a `https://www.google-analytics.com/g/collect` (con respaldo `fetch` `keepalive: true` y
+`mode: 'no-cors'`), sin depender de que exista una etiqueta en GTM. También empujan el evento al `dataLayer` (sin
+`eventCallback`) y cargan GTM de inmediato; si en el futuro se crea un activador genérico `^postpurchase_` en GTM,
+excluir `postpurchase_tent_card_scan` para no duplicarlo en GA4. Después de encolar el beacon redirigen a la reseña
+de Google a los 400 ms (con respaldo máximo duro de 2 s, `<noscript>` refresh y enlace manual).
 
 ### 3. Reseñas
 
