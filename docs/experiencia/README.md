@@ -22,10 +22,26 @@ activador de evento personalizado `^postpurchase_` (regex) y estos parámetros c
 | `postpurchase_page_view` | `origen` |
 | `postpurchase_registration` (suscripción exitosa) | `origen` |
 | `postpurchase_marketing_optin` | `origen` |
+| `experiencia_form_submit` (suscripción exitosa, con UTMs) | `origen`, `tienda_origen`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` |
 | `postpurchase_store_selected` | `origen`, `canal`, `tienda` |
 | `postpurchase_blog_click` | `origen`, `articulo`, `destino` |
 | `postpurchase_review_click` | `origen`, `canal`, `tienda`, `destino` |
 | `postpurchase_tent_card_scan` (escaneo del tent card, en `/review-*`) | `origen` = `tent_card`, `tienda_origen`, `tienda`, `destino` |
+
+#### Traducción a UTMs estándar (#33)
+
+Las URLs impresas en las tarjetitas (`?origen=qr|nfc&tienda=<id>`) no cambian. Al cargar `/experiencia` (o `/experiencia/`), un script inline en `src/layouts/Layout.astro` (antes de `wh_utm_data`, `captureWhAttr` y GTM) traduce `origen` y `tienda` a UTMs estándar con `history.replaceState` conservando los parámetros originales:
+
+- `utm_source=tarjeta_caja`
+- `utm_medium=<origen>` (`qr` o `nfc`)
+- `utm_campaign=experiencia`
+- `utm_content=<tienda>` (solo si `tienda` es un `id` válido de `TIENDAS`; si falta o no es válida, se omite)
+
+Reglas:
+- Solo aplica en `/experiencia` (con o sin barra final) cuando `origen` es `qr` o `nfc`.
+- Si la URL ya incluye algún `utm_*` explícito (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`), no se sobrescribe ni se traduce.
+- Con los UTMs ya en la URL, GA4/GTM leen `page_location` atribuido, `wh_utm_data` y `wh_attr` se guardan con la lógica existente y HubSpot recibe los UTMs en `context.pageUri` (sin agregar campos nuevos al formulario).
+- Al enviarse el formulario con éxito, además de `postpurchase_registration` y `postpurchase_marketing_optin`, se envía `experiencia_form_submit` al `dataLayer` con `origen`, `tienda_origen` y los UTMs equivalentes (nunca datos personales).
 
 `origen` es `qr`, `nfc` o `directo`; se conserva durante la sesión. Nunca se envían nombre ni correo.
 

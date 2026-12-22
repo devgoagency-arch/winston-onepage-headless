@@ -8,6 +8,7 @@ import MetaPixel from "../components/MetaPixel.astro";
 import { PUBLIC_WP_URL } from "../lib/woocommerce";
 import GlobalBanner from "../components/GlobalBanner.astro";
 import { CAMPANA_NAVIDAD } from "../config/campaign";
+import { TIENDAS as TIENDAS_EXPERIENCIA } from "../config/experiencia";
 
 interface Props {
     title?: string;
@@ -102,6 +103,7 @@ const isShareImagePage = cleanPath in SHARE_IMAGES;
 // Medidas reales de cada imagen (la de Navidad es cuadrada).
 const shareSize = SHARE_IMAGES[cleanPath]?.includes('/navidad/') ? { w: 1200, h: 1200 } : { w: 1200, h: 630 };
 if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
+const experienciaTiendas = TIENDAS_EXPERIENCIA.map((t) => t.id);
 ---
 
 <!doctype html>
@@ -117,6 +119,35 @@ if (isShareImagePage) seo.ogImage = `${SITE_URL}${SHARE_IMAGES[cleanPath]}`;
         <!-- End Google Tag Manager -->
 
         <meta charset="UTF-8" />
+        {cleanPath === '/experiencia' && (
+            <script is:inline define:vars={{ experienciaTiendas }}>
+                (function() {
+                    try {
+                        var path = window.location.pathname;
+                        if (path !== '/experiencia' && path !== '/experiencia/') return;
+                        var params = new URLSearchParams(window.location.search);
+                        var utmKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+                        for (var i = 0; i < utmKeys.length; i++) {
+                            var existing = params.get(utmKeys[i]);
+                            if (typeof existing === 'string' && existing.trim()) return;
+                        }
+                        var origen = (params.get('origen') || '').trim().toLowerCase();
+                        if (origen !== 'qr' && origen !== 'nfc') return;
+                        params.set('utm_source', 'tarjeta_caja');
+                        params.set('utm_medium', origen);
+                        params.set('utm_campaign', 'experiencia');
+                        var tienda = (params.get('tienda') || '').trim().toLowerCase();
+                        if (experienciaTiendas.indexOf(tienda) !== -1) {
+                            params.set('utm_content', tienda);
+                        }
+                        var nuevoSearch = '?' + params.toString();
+                        if (window.history && window.history.replaceState) {
+                            window.history.replaceState(null, '', path + nuevoSearch + window.location.hash);
+                        }
+                    } catch (e) {}
+                })();
+            </script>
+        )}
         <script is:inline>
             (function() {
                 try {

@@ -1,9 +1,11 @@
 import { HUBSPOT, TEXTO_DATOS, TIENDAS } from '../config/experiencia';
 import {
     armarEnvioHubspot,
+    construirPageUriExperiencia,
     errorHubspot,
     normalizarOrigen,
     normalizarTiendaOrigen,
+    obtenerUtmsExperiencia,
     validarSuscripcion,
     type DatosSuscripcion,
 } from '../lib/experiencia';
@@ -108,7 +110,7 @@ function iniciarSuscripcion() {
                     body: JSON.stringify(
                         armarEnvioHubspot(datos, {
                             textoDatos: TEXTO_DATOS,
-                            pageUri: window.location.href,
+                            pageUri: construirPageUriExperiencia(window.location.href, IDS_TIENDAS),
                             pageName: document.title,
                         }),
                     ),
@@ -124,6 +126,7 @@ function iniciarSuscripcion() {
 
             medir('postpurchase_registration');
             medir('postpurchase_marketing_optin');
+            medir('experiencia_form_submit', obtenerUtmsExperiencia(window.location.search, origen, tiendaOrigen, IDS_TIENDAS));
 
             form.hidden = true;
             exito.hidden = false;
