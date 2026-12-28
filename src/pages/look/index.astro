@@ -10,11 +10,13 @@ import {
     getSnapshotProductById,
     toLightweightProduct,
 } from "../../lib/snapshot";
+import { validateLookStoryImage } from "../../lib/lookStoryImage";
 
 Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
 
 const url = new URL(Astro.request.url);
 const rawParams = url.searchParams.getAll("p");
+const storyImage = validateLookStoryImage(url.searchParams.get("img"));
 
 const tokens = rawParams
     .flatMap((value) => value.split(","))
@@ -39,7 +41,11 @@ for (const token of tokens) {
 }
 ---
 
-<Layout title="Look total | Winston & Harry" noindex={true}>
+<Layout
+    title="Look total | Winston & Harry"
+    noindex={true}
+    image={storyImage ? storyImage.url : undefined}
+>
     <Header />
 
     <main class="look-page">
@@ -51,7 +57,60 @@ for (const token of tokens) {
 
         <section class="look-grid-section">
             {
-                products.length > 0 ? (
+                storyImage ? (
+                    products.length > 0 ? (
+                        <div class="look-with-story">
+                            <aside class="look-story-aside" aria-label="Imagen de la historia">
+                                <div class="look-story-frame">
+                                    <img
+                                        src={storyImage.url}
+                                        alt="Look total Winston & Harry"
+                                        class="look-story-img"
+                                        loading="eager"
+                                        decoding="async"
+                                        referrerpolicy="no-referrer"
+                                    />
+                                </div>
+                            </aside>
+                            <div class="look-products-col">
+                                <div
+                                    class={`grid-4x3 look-story-grid ${
+                                        products.length === 1
+                                            ? "look-story-grid--single"
+                                            : products.length === 2
+                                              ? "look-story-grid--two"
+                                              : "look-story-grid--multi"
+                                    }`}
+                                >
+                                    {products.map((product) => (
+                                        <ProductCard client:load product={product} />
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div class="look-empty-with-story">
+                            <div class="look-story-empty-media">
+                                <img
+                                    src={storyImage.url}
+                                    alt="Look total Winston & Harry"
+                                    class="look-story-img"
+                                    loading="eager"
+                                    decoding="async"
+                                    referrerpolicy="no-referrer"
+                                />
+                            </div>
+                            <div class="look-empty">
+                                <p class="look-empty-message">
+                                    No encontramos productos para este look
+                                </p>
+                                <a href="/tienda" class="look-empty-btn">
+                                    Ir a la tienda
+                                </a>
+                            </div>
+                        </div>
+                    )
+                ) : products.length > 0 ? (
                     <div class="grid-4x3">
                         {products.map((product) => (
                             <ProductCard client:load product={product} />
@@ -113,6 +172,81 @@ for (const token of tokens) {
         width: 100%;
     }
 
+    .look-with-story {
+        display: grid;
+        grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+        align-items: start;
+        background-color: #ffffff;
+        width: 100%;
+    }
+
+    .look-story-aside {
+        position: sticky;
+        top: 96px;
+        padding: 1.5rem;
+        background-color: #f9f9f9;
+        border-right: 1px solid #eee;
+        border-bottom: 1px solid #eee;
+    }
+
+    .look-story-frame {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .look-story-img {
+        width: 100%;
+        height: auto;
+        max-height: calc(100vh - 150px);
+        object-fit: contain;
+        display: block;
+        margin: 0 auto;
+        opacity: 1;
+        transform: none;
+    }
+
+    .look-products-col {
+        min-width: 0;
+        width: 100%;
+        background-color: #ffffff;
+    }
+
+    .look-page .look-story-grid--multi {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .look-page .look-story-grid--two {
+        grid-template-columns: repeat(2, minmax(0, 420px));
+        justify-content: center;
+        gap: 1.25rem;
+        padding: 1.5rem;
+    }
+
+    .look-page .look-story-grid--single {
+        grid-template-columns: minmax(0, 400px);
+        justify-content: center;
+        padding: 1.5rem;
+    }
+
+    .look-empty-with-story {
+        background-color: #ffffff;
+    }
+
+    .look-story-empty-media {
+        padding: 1.5rem 1rem 0;
+        background-color: #f9f9f9;
+        border-bottom: 1px solid #eee;
+        padding-bottom: 1.5rem;
+    }
+
+    .look-story-empty-media .look-story-img {
+        max-height: 360px;
+        width: auto;
+        max-width: 100%;
+    }
+
     .look-empty {
         text-align: center;
         padding: 5rem 1.5rem;
@@ -147,6 +281,26 @@ for (const token of tokens) {
         .look-page .grid-4x3 {
             grid-template-columns: repeat(3, 1fr);
         }
+
+        .look-with-story {
+            grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+        }
+
+        .look-page .look-story-grid--multi {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .look-page .look-story-grid--two {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.75rem;
+            padding: 1rem;
+        }
+
+        .look-page .look-story-grid--single {
+            grid-template-columns: minmax(0, 380px);
+            justify-content: center;
+            padding: 1.25rem;
+        }
     }
 
     @media (max-width: 768px) {
@@ -165,6 +319,40 @@ for (const token of tokens) {
 
         .look-page .grid-4x3 {
             grid-template-columns: repeat(2, 1fr);
+        }
+
+        .look-with-story {
+            display: block;
+        }
+
+        .look-story-aside {
+            position: static;
+            border-right: none;
+            border-bottom: 1px solid #eee;
+            padding: 1rem;
+            background-color: #f9f9f9;
+        }
+
+        .look-story-img {
+            width: auto;
+            max-width: 100%;
+            max-height: 360px;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .look-page .look-story-grid--multi,
+        .look-page .look-story-grid--two {
+            grid-template-columns: repeat(2, 1fr);
+            padding: 0;
+            gap: 0;
+            justify-content: stretch;
+        }
+
+        .look-page .look-story-grid--single {
+            grid-template-columns: minmax(0, 320px);
+            justify-content: center;
+            padding: 1rem;
         }
     }
 </style>

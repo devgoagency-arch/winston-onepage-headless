@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, type DragEvent, type ChangeEvent } from 'react';
 
 export interface CatalogItem {
     id: number;
@@ -12,6 +12,94 @@ export interface CatalogItem {
 
 interface Props {
     products: CatalogItem[];
+}
+
+interface UploadedStoryImage {
+    img: string;
+    url: string;
+}
+
+const PASSWORD_STORAGE_KEY = 'wh_look_builder_password';
+const MAX_UPLOAD_WIDTH = 1080;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const EXPORT_QUALITY = 0.82;
+const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function canvasToBlob(
+    canvas: HTMLCanvasElement,
+    mimeType: string,
+    quality: number
+): Promise<Blob | null> {
+    return new Promise((resolve) => {
+        try {
+            canvas.toBlob((blob) => resolve(blob), mimeType, quality);
+        } catch {
+            resolve(null);
+        }
+    });
+}
+
+function loadImageElement(file: File): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            resolve(img);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('No se pudo leer la imagen seleccionada.'));
+        };
+        img.src = objectUrl;
+    });
+}
+
+async function optimizeStoryImage(file: File): Promise<File> {
+    const img = await loadImageElement(file);
+    const naturalWidth = img.naturalWidth || img.width;
+    const naturalHeight = img.naturalHeight || img.height;
+
+    if (!naturalWidth || !naturalHeight) {
+        throw new Error('No se pudieron detectar las dimensiones de la imagen.');
+    }
+
+    const scale = naturalWidth > MAX_UPLOAD_WIDTH ? MAX_UPLOAD_WIDTH / naturalWidth : 1;
+    const targetWidth = Math.max(1, Math.round(naturalWidth * scale));
+    const targetHeight = Math.max(1, Math.round(naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+        throw new Error('No se pudo preparar la imagen en este navegador.');
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    let blob = await canvasToBlob(canvas, 'image/webp', EXPORT_QUALITY);
+    let outMime = 'image/webp';
+    let outExt = 'webp';
+
+    if (!blob || blob.type !== 'image/webp') {
+        blob = await canvasToBlob(canvas, 'image/jpeg', EXPORT_QUALITY);
+        outMime = 'image/jpeg';
+        outExt = 'jpg';
+    }
+
+    if (!blob) {
+        throw new Error('No se pudo comprimir la imagen para subirla.');
+    }
+
+    if (blob.size > MAX_UPLOAD_BYTES) {
+        throw new Error('La imagen optimizada aún supera los 4 MB permitidos.');
+    }
+
+    return new File([blob], `look-story.${outExt}`, { type: outMime });
 }
 
 function normalizeText(value: string): string {
@@ -30,11 +118,147 @@ export default function LookBuilder({ products }: Props) {
     const [origin, setOrigin] = useState('https://www.winstonandharrystore.com');
     const [copied, setCopied] = useState(false);
 
+    // Imagen de la historia
+    const [teamPassword, setTeamPassword] = useState('');
+    const [storyImage, setStoryImage] = useState<UploadedStoryImage | null>(null);
+    const [isUploadingImage, setIsUploadingImage] = useState(false);
+    const [isDraggingImage, setIsDraggingImage] = useState(false);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const passwordInputRef = useRef<HTMLInputElement | null>(null);
+
     useEffect(() => {
         if (typeof window !== 'undefined' && window.location?.origin) {
             setOrigin(window.location.origin);
         }
+        try {
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+                const saved = window.sessionStorage.getItem(PASSWORD_STORAGE_KEY);
+                if (saved) setTeamPassword(saved);
+            }
+        } catch {
+            // Ignorar si sessionStorage no está disponible
+        }
     }, []);
+
+    const handlePasswordChange = (value: string) => {
+        setTeamPassword(value);
+        if (uploadError) setUploadError(null);
+        try {
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+                if (value) {
+                    window.sessionStorage.setItem(PASSWORD_STORAGE_KEY, value);
+                } else {
+                    window.sessionStorage.removeItem(PASSWORD_STORAGE_KEY);
+                }
+            }
+        } catch {
+            // Ignorar si sessionStorage no está disponible
+        }
+    };
+
+    const handleStoryFile = async (file: File | null | undefined) => {
+        if (!file || isUploadingImage) return;
+
+        setUploadError(null);
+
+        const cleanPassword = teamPassword.trim();
+        if (!cleanPassword) {
+            setUploadError('Ingresa la clave del equipo antes de subir la imagen.');
+            passwordInputRef.current?.focus();
+            return;
+        }
+
+        const mime = (file.type || '').toLowerCase();
+        if (!ACCEPTED_TYPES.has(mime)) {
+            setUploadError('Formato no permitido. Selecciona una imagen JPG, PNG o WebP.');
+            return;
+        }
+
+        setIsUploadingImage(true);
+        try {
+            const preparedFile = await optimizeStoryImage(file);
+            const formData = new FormData();
+            formData.append('file', preparedFile);
+
+            const res = await fetch('/api/look/upload-image', {
+                method: 'POST',
+                headers: {
+                    'x-look-builder-password': cleanPassword,
+                },
+                body: formData,
+            });
+
+            let data: any = null;
+            try {
+                data = await res.json();
+            } catch {
+                data = null;
+            }
+
+            if (!res.ok || !data?.ok || !data?.img || !data?.url) {
+                if (res.status === 401) {
+                    setUploadError('Clave del equipo incorrecta. Verifícala e inténtalo de nuevo.');
+                } else if (res.status === 503) {
+                    setUploadError(
+                        data?.error || 'La subida de imágenes no está configurada en el servidor.'
+                    );
+                } else if (res.status === 415 || res.status === 400) {
+                    setUploadError(
+                        data?.error || 'La imagen no cumple con el formato o tamaño máximo (4 MB).'
+                    );
+                } else {
+                    setUploadError(
+                        data?.error || 'No se pudo subir la imagen. Inténtalo nuevamente.'
+                    );
+                }
+                return;
+            }
+
+            setStoryImage({ img: String(data.img), url: String(data.url) });
+            setUploadError(null);
+        } catch (err: any) {
+            setUploadError(
+                err?.message || 'Ocurrió un error al procesar o subir la imagen. Inténtalo de nuevo.'
+            );
+        } finally {
+            setIsUploadingImage(false);
+            if (fileInputRef.current) {
+                fileInputRef.current.value = '';
+            }
+        }
+    };
+
+    const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        void handleStoryFile(file);
+    };
+
+    const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        if (!isUploadingImage) setIsDraggingImage(true);
+    };
+
+    const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setIsDraggingImage(false);
+    };
+
+    const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setIsDraggingImage(false);
+        if (isUploadingImage) return;
+        const file = e.dataTransfer?.files?.[0];
+        void handleStoryFile(file);
+    };
+
+    const removeStoryImage = () => {
+        setStoryImage(null);
+        setUploadError(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
 
     const productBySlug = useMemo(() => {
         const map = new Map<string, CatalogItem>();
@@ -74,6 +298,10 @@ export default function LookBuilder({ products }: Props) {
         const params = new URLSearchParams();
         params.set('p', selectedSlugs.join(','));
 
+        if (storyImage?.img) {
+            params.set('img', storyImage.img);
+        }
+
         if (useInstagramUtm) {
             const cleanCampaign = utmCampaign.trim() || 'look_total';
             params.set('utm_source', 'instagram');
@@ -81,10 +309,10 @@ export default function LookBuilder({ products }: Props) {
             params.set('utm_campaign', cleanCampaign);
         }
 
-        // Mantener las comas legibles en ?p=slug1,slug2
-        const queryString = params.toString().replace(/%2C/gi, ',');
+        // Mantener las comas legibles en ?p=slug1,slug2 y barras en img=YYYY/MM/archivo
+        const queryString = params.toString().replace(/%2C/gi, ',').replace(/%2F/gi, '/');
         return `${basePath}?${queryString}`;
-    }, [origin, selectedSlugs, useInstagramUtm, utmCampaign]);
+    }, [origin, selectedSlugs, storyImage, useInstagramUtm, utmCampaign]);
 
     const addProduct = (slug: string) => {
         setSelectedSlugs((prev) => (prev.includes(slug) ? prev : [...prev, slug]));
@@ -296,6 +524,101 @@ export default function LookBuilder({ products }: Props) {
                             ))}
                         </ul>
                     )}
+
+                    {/* Imagen de la historia */}
+                    <div className="lb-story-box">
+                        <div className="lb-story-head">
+                            <span className="lb-story-title">Imagen de la historia (opcional)</span>
+                            {storyImage && (
+                                <button
+                                    type="button"
+                                    className="lb-btn-clear"
+                                    onClick={removeStoryImage}
+                                >
+                                    Quitar imagen
+                                </button>
+                            )}
+                        </div>
+
+                        <label className="lb-story-pass-label" htmlFor="look-team-password">
+                            <span>Clave del equipo</span>
+                            <input
+                                ref={passwordInputRef}
+                                id="look-team-password"
+                                type="password"
+                                value={teamPassword}
+                                onChange={(e) => handlePasswordChange(e.target.value)}
+                                placeholder="Ingresa la clave para subir la foto"
+                                autoComplete="current-password"
+                                className="lb-story-pass-input"
+                            />
+                        </label>
+
+                        {storyImage ? (
+                            <div className="lb-story-preview">
+                                <div className="lb-story-preview-frame">
+                                    <img
+                                        src={storyImage.url}
+                                        alt="Vista previa de la historia"
+                                        referrerPolicy="no-referrer"
+                                    />
+                                </div>
+                                <div className="lb-story-preview-meta">
+                                    <span className="lb-story-preview-badge">Imagen lista</span>
+                                    <code className="lb-story-preview-path">{storyImage.img}</code>
+                                    <button
+                                        type="button"
+                                        className="lb-btn-remove"
+                                        onClick={removeStoryImage}
+                                    >
+                                        Quitar imagen
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div
+                                className={`lb-story-dropzone ${isDraggingImage ? 'is-dragging' : ''} ${isUploadingImage ? 'is-uploading' : ''}`}
+                                onDragOver={handleDragOver}
+                                onDragLeave={handleDragLeave}
+                                onDrop={handleDrop}
+                                onClick={() => {
+                                    if (!isUploadingImage) fileInputRef.current?.click();
+                                }}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                    if ((e.key === 'Enter' || e.key === ' ') && !isUploadingImage) {
+                                        e.preventDefault();
+                                        fileInputRef.current?.click();
+                                    }
+                                }}
+                                aria-label="Arrastra o selecciona la foto de la historia"
+                            >
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    onChange={handleFileInputChange}
+                                    className="lb-story-file-input"
+                                    disabled={isUploadingImage}
+                                />
+                                <p className="lb-story-dropzone-text">
+                                    {isUploadingImage
+                                        ? 'Optimizando y subiendo imagen...'
+                                        : 'Arrastra la foto de la historia aquí o haz clic para seleccionarla'}
+                                </p>
+                                <p className="lb-story-dropzone-hint">
+                                    JPG, PNG o WebP · Se optimiza automáticamente (máx. 1080px)
+                                </p>
+                            </div>
+                        )}
+
+                        {uploadError && (
+                            <p className="lb-story-error" role="alert">
+                                {uploadError}
+                            </p>
+                        )}
+                    </div>
 
                     {/* Opciones UTM */}
                     <div className="lb-utm-box">
