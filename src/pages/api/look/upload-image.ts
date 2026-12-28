@@ -6,6 +6,8 @@ import { validateLookStoryImage } from '../../../lib/lookStoryImage.ts';
 
 const WP_MEDIA_ENDPOINT = 'https://tienda.winstonandharrystore.com/wp-json/wp/v2/media';
 const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB
+const SCRYPT_KEY_LENGTH = 32;
+const HEX_HASH_RE = /^[0-9a-f]{64}$/i;
 
 const ALLOWED_MIME_EXTENSIONS: Record<string, string> = {
     'image/jpeg': 'jpg',
@@ -27,6 +29,46 @@ function timingSafeEqualString(provided: string, expected: string): boolean {
     return crypto.timingSafeEqual(hashProvided, hashExpected);
 }
 
+type LookBuilderAuthConfig =
+    | { mode: 'scrypt'; salt: string; expectedHash: Buffer }
+    | { mode: 'plain'; expectedPassword: string }
+    | { mode: 'unconfigured' };
+
+function resolveLookBuilderAuthConfig(): LookBuilderAuthConfig {
+    const hashHex = readEnv('LOOK_BUILDER_PASSWORD_HASH');
+    if (hashHex) {
+        const salt = readEnv('LOOK_BUILDER_PASSWORD_SALT');
+        if (!salt || !HEX_HASH_RE.test(hashHex)) {
+            return { mode: 'unconfigured' };
+        }
+        const expectedHash = Buffer.from(hashHex, 'hex');
+        if (expectedHash.length !== SCRYPT_KEY_LENGTH) {
+            return { mode: 'unconfigured' };
+        }
+        return { mode: 'scrypt', salt, expectedHash };
+    }
+
+    const expectedPassword = readEnv('LOOK_BUILDER_PASSWORD');
+    if (expectedPassword) {
+        return { mode: 'plain', expectedPassword };
+    }
+
+    return { mode: 'unconfigured' };
+}
+
+function verifyLookBuilderPassword(provided: string, config: LookBuilderAuthConfig): boolean {
+    if (!provided) return false;
+    if (config.mode === 'scrypt') {
+        const derived = crypto.scryptSync(provided, config.salt, SCRYPT_KEY_LENGTH);
+        if (derived.length !== config.expectedHash.length) return false;
+        return crypto.timingSafeEqual(derived, config.expectedHash);
+    }
+    if (config.mode === 'plain') {
+        return timingSafeEqualString(provided, config.expectedPassword);
+    }
+    return false;
+}
+
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
     return new Response(JSON.stringify(body), {
         status,
@@ -38,8 +80,8 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
 }
 
 export const POST: APIRoute = async ({ request }) => {
-    const expectedPassword = readEnv('LOOK_BUILDER_PASSWORD');
-    if (!expectedPassword) {
+    const authConfig = resolveLookBuilderAuthConfig();
+    if (authConfig.mode === 'unconfigured') {
         return jsonResponse(503, {
             ok: false,
             error: 'La carga de imágenes no está configurada en el servidor.',
@@ -67,7 +109,7 @@ export const POST: APIRoute = async ({ request }) => {
         }
     }
 
-    if (!providedPassword || !timingSafeEqualString(providedPassword, expectedPassword)) {
+    if (!providedPassword || !verifyLookBuilderPassword(providedPassword, authConfig)) {
         return jsonResponse(401, {
             ok: false,
             error: 'Clave del equipo incorrecta o faltante.',

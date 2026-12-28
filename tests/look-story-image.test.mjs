@@ -1,10 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import {
     LOOK_STORY_UPLOADS_PREFIX,
     validateLookStoryImage,
 } from '../src/lib/lookStoryImage.ts';
 import { POST as uploadLookImage } from '../src/pages/api/look/upload-image.ts';
+
+const LOOK_UPLOAD_ENV_KEYS = [
+    'LOOK_BUILDER_PASSWORD',
+    'LOOK_BUILDER_PASSWORD_SALT',
+    'LOOK_BUILDER_PASSWORD_HASH',
+    'WP_MEDIA_USER',
+    'WP_MEDIA_APP_PASSWORD',
+];
+
+async function withLookUploadEnv(overrides, fn) {
+    const previous = new Map();
+    for (const key of LOOK_UPLOAD_ENV_KEYS) {
+        previous.set(key, process.env[key]);
+        delete process.env[key];
+    }
+
+    try {
+        for (const [key, value] of Object.entries(overrides)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+        return await fn();
+    } finally {
+        for (const [key, value] of previous.entries()) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    }
+}
 
 test('validateLookStoryImage acepta archivo plano válido y reconstruye la URL completa', () => {
     const res1 = validateLookStoryImage('winston-and-harry-reatas-azul-1469-01.jpg');
@@ -114,97 +144,267 @@ test('validateLookStoryImage rechaza entradas vacías, URLs externas, javascript
     }
 });
 
-test('POST /api/look/upload-image responde 401 sin clave o con clave incorrecta cuando LOOK_BUILDER_PASSWORD está definida', async () => {
-    const prevLookPass = process.env.LOOK_BUILDER_PASSWORD;
-    const prevWpUser = process.env.WP_MEDIA_USER;
-    const prevWpPass = process.env.WP_MEDIA_APP_PASSWORD;
+test('POST /api/look/upload-image usa fallback a LOOK_BUILDER_PASSWORD cuando no hay hash definido', async () => {
+    await withLookUploadEnv(
+        {
+            LOOK_BUILDER_PASSWORD: 'test-only-dummy-password',
+        },
+        async () => {
+            // 1. Sin header ni body
+            const reqNoAuth = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                }
+            );
+            const resNoAuth = await uploadLookImage({ request: reqNoAuth });
+            assert.equal(resNoAuth.status, 401);
+            const jsonNoAuth = await resNoAuth.json();
+            assert.equal(jsonNoAuth.ok, false);
 
-    try {
-        process.env.LOOK_BUILDER_PASSWORD = 'test-only-dummy-password';
-        delete process.env.WP_MEDIA_USER;
-        delete process.env.WP_MEDIA_APP_PASSWORD;
+            // 2. Con header incorrecto
+            const reqWrongHeader = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    headers: { 'x-look-builder-password': 'clave-equivocada' },
+                }
+            );
+            const resWrongHeader = await uploadLookImage({ request: reqWrongHeader });
+            assert.equal(resWrongHeader.status, 401);
+            const jsonWrongHeader = await resWrongHeader.json();
+            assert.equal(jsonWrongHeader.ok, false);
 
-        // 1. Sin header ni body
-        const reqNoAuth = new Request('https://www.winstonandharrystore.com/api/look/upload-image', {
-            method: 'POST',
-        });
-        const resNoAuth = await uploadLookImage({ request: reqNoAuth });
-        assert.equal(resNoAuth.status, 401);
-        const jsonNoAuth = await resNoAuth.json();
-        assert.equal(jsonNoAuth.ok, false);
+            // 3. Con multipart sin clave
+            const emptyForm = new FormData();
+            emptyForm.append(
+                'file',
+                new File([new Uint8Array([1, 2, 3])], 'test.webp', { type: 'image/webp' })
+            );
+            const reqMultipartNoAuth = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    body: emptyForm,
+                }
+            );
+            const resMultipartNoAuth = await uploadLookImage({ request: reqMultipartNoAuth });
+            assert.equal(resMultipartNoAuth.status, 401);
 
-        // 2. Con header incorrecto
-        const reqWrongHeader = new Request(
-            'https://www.winstonandharrystore.com/api/look/upload-image',
-            {
+            // 4. Con clave válida pero formato prohibido (415, no llama a WordPress)
+            const svgForm = new FormData();
+            svgForm.append('file', new File(['<svg></svg>'], 'bad.svg', { type: 'image/svg+xml' }));
+            const reqBadMime = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    headers: { 'x-look-builder-password': 'test-only-dummy-password' },
+                    body: svgForm,
+                }
+            );
+            const resBadMime = await uploadLookImage({ request: reqBadMime });
+            assert.equal(resBadMime.status, 415);
+
+            // 5. Con clave válida por campo password, imagen válida, sin credenciales WP -> 503 (no llama a WordPress)
+            const validForm = new FormData();
+            validForm.append('password', 'test-only-dummy-password');
+            validForm.append(
+                'file',
+                new File([new Uint8Array([0x52, 0x49, 0x46, 0x46])], 'story.webp', {
+                    type: 'image/webp',
+                })
+            );
+            const reqNoWpCreds = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    body: validForm,
+                }
+            );
+            const resNoWpCreds = await uploadLookImage({ request: reqNoWpCreds });
+            assert.equal(resNoWpCreds.status, 503);
+        }
+    );
+});
+
+test('POST /api/look/upload-image verifica clave con LOOK_BUILDER_PASSWORD_SALT y LOOK_BUILDER_PASSWORD_HASH (scrypt)', async () => {
+    const dummySalt = '0123456789abcdef0123456789abcdef';
+    const dummyPassword = 'dummy-scrypt-password-2026';
+    const dummyHash = crypto.scryptSync(dummyPassword, dummySalt, 32).toString('hex');
+
+    await withLookUploadEnv(
+        {
+            LOOK_BUILDER_PASSWORD_SALT: dummySalt,
+            LOOK_BUILDER_PASSWORD_HASH: dummyHash,
+        },
+        async () => {
+            // 1. Clave válida en header pasa autenticación y llega a validación de multipart/archivo (400)
+            const formNoFile = new FormData();
+            const reqValidHeader = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    headers: { 'x-look-builder-password': dummyPassword },
+                    body: formNoFile,
+                }
+            );
+            const resValidHeader = await uploadLookImage({ request: reqValidHeader });
+            assert.equal(resValidHeader.status, 400);
+            const jsonValidHeader = await resValidHeader.json();
+            assert.equal(jsonValidHeader.ok, false);
+
+            // 2. Clave válida en campo password de FormData también pasa autenticación (400 por falta de archivo)
+            const formWithPassNoFile = new FormData();
+            formWithPassNoFile.append('password', dummyPassword);
+            const reqValidForm = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    body: formWithPassNoFile,
+                }
+            );
+            const resValidForm = await uploadLookImage({ request: reqValidForm });
+            assert.equal(resValidForm.status, 400);
+
+            // 3. Clave faltante -> 401
+            const reqMissing = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                }
+            );
+            const resMissing = await uploadLookImage({ request: reqMissing });
+            assert.equal(resMissing.status, 401);
+
+            // 4. Clave incorrecta en header -> 401
+            const reqWrong = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    headers: { 'x-look-builder-password': 'wrong-dummy-password' },
+                }
+            );
+            const resWrong = await uploadLookImage({ request: reqWrong });
+            assert.equal(resWrong.status, 401);
+
+            // 5. Clave incorrecta en FormData -> 401
+            const wrongForm = new FormData();
+            wrongForm.append('password', 'wrong-dummy-password');
+            const reqWrongForm = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    body: wrongForm,
+                }
+            );
+            const resWrongForm = await uploadLookImage({ request: reqWrongForm });
+            assert.equal(resWrongForm.status, 401);
+        }
+    );
+
+    // 6. Confirma que el salt se pasa como string tal cual y no convertido a Buffer
+    const hashWithBufferSalt = crypto
+        .scryptSync(dummyPassword, Buffer.from(dummySalt, 'hex'), 32)
+        .toString('hex');
+    await withLookUploadEnv(
+        {
+            LOOK_BUILDER_PASSWORD_SALT: dummySalt,
+            LOOK_BUILDER_PASSWORD_HASH: hashWithBufferSalt,
+        },
+        async () => {
+            const req = new Request('https://www.winstonandharrystore.com/api/look/upload-image', {
                 method: 'POST',
-                headers: { 'x-look-builder-password': 'clave-equivocada' },
+                headers: { 'x-look-builder-password': dummyPassword },
+            });
+            const res = await uploadLookImage({ request: req });
+            assert.equal(res.status, 401);
+        }
+    );
+});
+
+test('POST /api/look/upload-image prioriza LOOK_BUILDER_PASSWORD_HASH y deshabilita LOOK_BUILDER_PASSWORD', async () => {
+    const dummySalt = 'fedcba9876543210fedcba9876543210';
+    const newPassword = 'dummy-new-hashed-password';
+    const oldPassword = 'dummy-legacy-plain-password';
+    const newHash = crypto.scryptSync(newPassword, dummySalt, 32).toString('hex');
+
+    await withLookUploadEnv(
+        {
+            LOOK_BUILDER_PASSWORD: oldPassword,
+            LOOK_BUILDER_PASSWORD_SALT: dummySalt,
+            LOOK_BUILDER_PASSWORD_HASH: newHash,
+        },
+        async () => {
+            // La clave anterior en LOOK_BUILDER_PASSWORD ya no funciona
+            const reqOld = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    headers: { 'x-look-builder-password': oldPassword },
+                }
+            );
+            const resOld = await uploadLookImage({ request: reqOld });
+            assert.equal(resOld.status, 401);
+
+            // La nueva clave verificada contra el hash sí pasa auth (400 por no ser multipart)
+            const reqNew = new Request(
+                'https://www.winstonandharrystore.com/api/look/upload-image',
+                {
+                    method: 'POST',
+                    headers: { 'x-look-builder-password': newPassword },
+                }
+            );
+            const resNew = await uploadLookImage({ request: reqNew });
+            assert.equal(resNew.status, 400);
+        }
+    );
+});
+
+test('POST /api/look/upload-image falla cerrado (503) si falta salt o el hash es inválido aunque exista LOOK_BUILDER_PASSWORD', async () => {
+    const dummySalt = '00112233445566778899aabbccddeeff';
+    const validHash = crypto.scryptSync('dummy-pass', dummySalt, 32).toString('hex');
+
+    // Hash definido sin salt -> 503 (no hace fallback a LOOK_BUILDER_PASSWORD)
+    await withLookUploadEnv(
+        {
+            LOOK_BUILDER_PASSWORD: 'dummy-legacy-password',
+            LOOK_BUILDER_PASSWORD_HASH: validHash,
+        },
+        async () => {
+            const req = new Request('https://www.winstonandharrystore.com/api/look/upload-image', {
+                method: 'POST',
+                headers: { 'x-look-builder-password': 'dummy-legacy-password' },
+            });
+            const res = await uploadLookImage({ request: req });
+            assert.equal(res.status, 503);
+        }
+    );
+
+    // Hash inválido (no hex / longitud incorrecta) -> 503 (no hace fallback a LOOK_BUILDER_PASSWORD)
+    for (const badHash of ['not-valid-hex', 'ab'.repeat(31), `${'g'.repeat(64)}`, 'ab'.repeat(33)]) {
+        await withLookUploadEnv(
+            {
+                LOOK_BUILDER_PASSWORD: 'dummy-legacy-password',
+                LOOK_BUILDER_PASSWORD_SALT: dummySalt,
+                LOOK_BUILDER_PASSWORD_HASH: badHash,
+            },
+            async () => {
+                const req = new Request(
+                    'https://www.winstonandharrystore.com/api/look/upload-image',
+                    {
+                        method: 'POST',
+                        headers: { 'x-look-builder-password': 'dummy-legacy-password' },
+                    }
+                );
+                const res = await uploadLookImage({ request: req });
+                assert.equal(res.status, 503, `Debió responder 503 para hash inválido: ${badHash}`);
             }
         );
-        const resWrongHeader = await uploadLookImage({ request: reqWrongHeader });
-        assert.equal(resWrongHeader.status, 401);
-        const jsonWrongHeader = await resWrongHeader.json();
-        assert.equal(jsonWrongHeader.ok, false);
-
-        // 3. Con multipart sin clave
-        const emptyForm = new FormData();
-        emptyForm.append('file', new File([new Uint8Array([1, 2, 3])], 'test.webp', { type: 'image/webp' }));
-        const reqMultipartNoAuth = new Request(
-            'https://www.winstonandharrystore.com/api/look/upload-image',
-            {
-                method: 'POST',
-                body: emptyForm,
-            }
-        );
-        const resMultipartNoAuth = await uploadLookImage({ request: reqMultipartNoAuth });
-        assert.equal(resMultipartNoAuth.status, 401);
-
-        // 4. Con clave válida pero formato prohibido (415, no llama a WordPress)
-        const svgForm = new FormData();
-        svgForm.append('file', new File(['<svg></svg>'], 'bad.svg', { type: 'image/svg+xml' }));
-        const reqBadMime = new Request(
-            'https://www.winstonandharrystore.com/api/look/upload-image',
-            {
-                method: 'POST',
-                headers: { 'x-look-builder-password': 'test-only-dummy-password' },
-                body: svgForm,
-            }
-        );
-        const resBadMime = await uploadLookImage({ request: reqBadMime });
-        assert.equal(resBadMime.status, 415);
-
-        // 5. Con clave válida por campo password, imagen válida, sin credenciales WP -> 503 (no llama a WordPress)
-        const validForm = new FormData();
-        validForm.append('password', 'test-only-dummy-password');
-        validForm.append(
-            'file',
-            new File([new Uint8Array([0x52, 0x49, 0x46, 0x46])], 'story.webp', { type: 'image/webp' })
-        );
-        const reqNoWpCreds = new Request(
-            'https://www.winstonandharrystore.com/api/look/upload-image',
-            {
-                method: 'POST',
-                body: validForm,
-            }
-        );
-        const resNoWpCreds = await uploadLookImage({ request: reqNoWpCreds });
-        assert.equal(resNoWpCreds.status, 503);
-    } finally {
-        if (prevLookPass === undefined) delete process.env.LOOK_BUILDER_PASSWORD;
-        else process.env.LOOK_BUILDER_PASSWORD = prevLookPass;
-
-        if (prevWpUser === undefined) delete process.env.WP_MEDIA_USER;
-        else process.env.WP_MEDIA_USER = prevWpUser;
-
-        if (prevWpPass === undefined) delete process.env.WP_MEDIA_APP_PASSWORD;
-        else process.env.WP_MEDIA_APP_PASSWORD = prevWpPass;
     }
 });
 
-test('POST /api/look/upload-image responde 503 cuando LOOK_BUILDER_PASSWORD no está definida', async () => {
-    const prevLookPass = process.env.LOOK_BUILDER_PASSWORD;
-    try {
-        delete process.env.LOOK_BUILDER_PASSWORD;
+test('POST /api/look/upload-image responde 503 cuando no hay configuración de autenticación', async () => {
+    await withLookUploadEnv({}, async () => {
         const req = new Request('https://www.winstonandharrystore.com/api/look/upload-image', {
             method: 'POST',
         });
@@ -212,8 +412,5 @@ test('POST /api/look/upload-image responde 503 cuando LOOK_BUILDER_PASSWORD no e
         assert.equal(res.status, 503);
         const json = await res.json();
         assert.equal(json.ok, false);
-    } finally {
-        if (prevLookPass === undefined) delete process.env.LOOK_BUILDER_PASSWORD;
-        else process.env.LOOK_BUILDER_PASSWORD = prevLookPass;
-    }
+    });
 });
