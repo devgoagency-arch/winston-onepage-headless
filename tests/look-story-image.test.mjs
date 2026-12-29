@@ -416,7 +416,7 @@ test('POST /api/look/upload-image responde 503 cuando no hay configuración de a
     });
 });
 
-test('src/pages/look/index.astro conserva validación de imagen, aplica UX editorial, grilla inteligente y JSON-LD sin Total del look', () => {
+test('src/pages/look/index.astro conserva validación de imagen, usa textos de Piezas seleccionadas, grilla de 3 columnas y JSON-LD sin Total del look', () => {
     const source = fs.readFileSync(
         new URL('../src/pages/look/index.astro', import.meta.url),
         'utf8'
@@ -426,16 +426,51 @@ test('src/pages/look/index.astro conserva validación de imagen, aplica UX edito
     assert.match(source, /validateLookStoryImage\(url\.searchParams\.get\("img"\)\)/);
     assert.match(source, /image=\{storyImage \? storyImage\.url : undefined\}/);
 
-    // Textos editoriales neutrales y cierre inferior (sin mencionar "historia")
-    assert.match(source, /LOOK COMPLETO/);
-    assert.match(source, /aria-label="Resumen del look"/);
-    assert.match(source, /alt="Imagen del look Winston & Harry"/);
-    assert.doesNotMatch(source, /historia/i);
-    assert.match(source, /Lleva este look/);
-    assert.match(source, /Elige tu talla en cada una/);
-    assert.match(source, /Prendas de este look \(\{productCount\}\)/);
-    assert.match(source, /Compra el look completo o cada prenda por[\s\S]*?separado\./);
+    // Título, metadatos y textos editoriales de "Piezas seleccionadas" (con y sin imagen)
+    assert.match(source, /title="Piezas seleccionadas \| Winston & Harry"/);
+    assert.match(source, /name:\s*"Piezas seleccionadas \| Winston & Harry"/);
+    const h1Matches = source.match(/<h1 class="look-heading">[\s\S]*?Piezas seleccionadas[\s\S]*?<\/h1>/g) || [];
+    assert.equal(h1Matches.length, 2, 'Debe usar el h1 "Piezas seleccionadas" con y sin imagen');
+
+    // Conteo singular y plural
+    assert.match(source, /productCount === 1 \? "1 pieza" : `\$\{productCount\} piezas`/);
+    assert.match(source, /`\$\{countLabel\} · Elige tu talla`/);
+    assert.match(source, /`\$\{countLabel\} · Elige tu talla en cada una`/);
+
+    // Encabezado de grilla, alt de imagen, estado vacío, aria-labels y descripciones
+    assert.match(source, /Piezas de esta selección \(\{productCount\}\)/);
+    assert.match(source, /name:\s*`Piezas de esta selección \(\$\{productCount\}\)`/);
+    const altMatches = source.match(/alt="Selección Winston & Harry"/g) || [];
+    assert.equal(altMatches.length, 2, 'Debe usar alt "Selección Winston & Harry" con y sin productos');
+    const emptyMatches = source.match(/No encontramos piezas para esta selección/g) || [];
+    assert.equal(emptyMatches.length, 2, 'Debe usar el estado vacío actualizado con y sin imagen');
+    assert.match(source, /aria-label="Encabezado de piezas seleccionadas Winston & Harry"/);
+    assert.match(source, /aria-label="Piezas de esta selección Winston & Harry"/);
+    assert.match(source, /aria-label="Resumen de piezas seleccionadas Winston & Harry"/);
+    assert.match(
+        source,
+        /Piezas seleccionadas de Winston & Harry\. Descubre \$\{countLabel\} y elige tu talla\./
+    );
+    assert.match(
+        source,
+        /Piezas seleccionadas de Winston & Harry\. Descubre \$\{countLabel\} y elige tu talla en cada una\./
+    );
+    assert.match(
+        source,
+        /Piezas seleccionadas de moda masculina y cuero artesanal en Winston & Harry\./
+    );
     assert.match(source, /Ver toda la tienda/);
+
+    // Sin textos antiguos, sin eyebrow/nota eliminados ni CSS sin uso
+    assert.doesNotMatch(source, /historia/i);
+    assert.doesNotMatch(source, /Lleva este look/i);
+    assert.doesNotMatch(source, /LOOK COMPLETO/i);
+    assert.doesNotMatch(source, /Compra el look completo/i);
+    assert.doesNotMatch(source, /Prendas de este look/i);
+    assert.doesNotMatch(source, /Imagen del look/i);
+    assert.doesNotMatch(source, /Resumen del look/i);
+    assert.doesNotMatch(source, /No encontramos productos para este look/i);
+    assert.doesNotMatch(source, /look-eyebrow|look-story-summary|look-story-note/);
 
     // Sin bloque ni cálculo de "Total del look"
     assert.doesNotMatch(source, /Total del look/i);
@@ -444,15 +479,23 @@ test('src/pages/look/index.astro conserva validación de imagen, aplica UX edito
         /allProductsHaveValidPrice|formattedTotalPrice|look-total-row|look-banner-total/
     );
 
-    // Grilla para 1, 2 y 3+ prendas (3 columnas en escritorio, incluyendo 4 prendas)
+    // Grilla para 1, 2 y 3+ piezas (3 columnas en escritorio, incluyendo 4 piezas)
     assert.match(source, /productCount === 2\b/);
     assert.doesNotMatch(source, /productCount === 2 \|\| productCount === 4/);
     assert.match(source, /look-story-grid--single/);
     assert.match(source, /look-story-grid--two/);
     assert.match(source, /look-story-grid--multi/);
 
-    // Schema JSON-LD con CollectionPage + ItemList
+    // Centrado vertical en celular junto a la foto y protección contra desborde del título
+    assert.match(source, /grid-template-areas:\s*"media header"/);
+    assert.match(source, /align-items:\s*center/);
+    assert.match(source, /align-self:\s*center/);
+    assert.match(source, /overflow-wrap:\s*break-word/);
+
+    // Schema JSON-LD con CollectionPage + ItemList + imagen + precios individuales Offer
     assert.match(source, /application\/ld\+json/);
     assert.match(source, /CollectionPage/);
     assert.match(source, /ItemList/);
+    assert.match(source, /caption:\s*"Selección Winston & Harry"/);
+    assert.match(source, /priceCurrency:\s*"COP"/);
 });
