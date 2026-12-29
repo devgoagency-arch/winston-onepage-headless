@@ -416,7 +416,7 @@ test('POST /api/look/upload-image responde 503 cuando no hay configuración de a
     });
 });
 
-test('src/pages/look/index.astro conserva validación de imagen, aplica UX editorial, grilla inteligente, total COP y JSON-LD', () => {
+test('src/pages/look/index.astro conserva validación de imagen, aplica UX editorial, grilla inteligente y JSON-LD sin Total del look', () => {
     const source = fs.readFileSync(
         new URL('../src/pages/look/index.astro', import.meta.url),
         'utf8'
@@ -434,9 +434,15 @@ test('src/pages/look/index.astro conserva validación de imagen, aplica UX edito
     assert.match(source, /Lleva este look/);
     assert.match(source, /Elige tu talla en cada una/);
     assert.match(source, /Prendas de este look \(\{productCount\}\)/);
-    assert.match(source, /Total del look/);
     assert.match(source, /Compra el look completo o cada prenda por[\s\S]*?separado\./);
     assert.match(source, /Ver toda la tienda/);
+
+    // Sin bloque ni cálculo de "Total del look"
+    assert.doesNotMatch(source, /Total del look/i);
+    assert.doesNotMatch(
+        source,
+        /allProductsHaveValidPrice|formattedTotalPrice|look-total-row|look-banner-total/
+    );
 
     // Grilla para 1, 2 y 3+ prendas (3 columnas en escritorio, incluyendo 4 prendas)
     assert.match(source, /productCount === 2\b/);
@@ -444,10 +450,6 @@ test('src/pages/look/index.astro conserva validación de imagen, aplica UX edito
     assert.match(source, /look-story-grid--single/);
     assert.match(source, /look-story-grid--two/);
     assert.match(source, /look-story-grid--multi/);
-
-    // Total COP con Intl.NumberFormat('es-CO') solo si todos los precios son válidos
-    assert.match(source, /allProductsHaveValidPrice/);
-    assert.match(source, /Intl\.NumberFormat\("es-CO"/);
 
     // Schema JSON-LD con CollectionPage + ItemList
     assert.match(source, /application\/ld\+json/);

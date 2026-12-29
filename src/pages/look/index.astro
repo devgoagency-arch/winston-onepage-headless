@@ -53,16 +53,6 @@ const parseProductPrice = (p: any): number => {
 
 const productCount = products.length;
 const productPrices = products.map(parseProductPrice);
-const allProductsHaveValidPrice =
-    productCount > 0 &&
-    productPrices.every((price) => Number.isFinite(price) && price > 0);
-const totalPrice = allProductsHaveValidPrice
-    ? productPrices.reduce((acc, price) => acc + price, 0)
-    : 0;
-const showTotalPrice = allProductsHaveValidPrice && totalPrice > 0;
-const formattedTotalPrice = showTotalPrice
-    ? `$${new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 }).format(Math.round(totalPrice))}`
-    : "";
 const countLabel = productCount === 1 ? "1 prenda" : `${productCount} prendas`;
 
 const storyGridVariant =
@@ -185,12 +175,6 @@ const lookJsonLd = {
                                 {countLabel} · Elige tu talla en cada una
                             </p>
                         )}
-                        {showTotalPrice && (
-                            <p class="look-banner-total">
-                                Total del look:{" "}
-                                <strong>{formattedTotalPrice}</strong>
-                            </p>
-                        )}
                     </div>
                 </section>
             )
@@ -202,7 +186,7 @@ const lookJsonLd = {
                     productCount > 0 ? (
                         <div class="look-with-story">
                             <aside
-                                class={`look-story-aside${showTotalPrice ? "" : " look-story-aside--no-total"}`}
+                                class="look-story-aside"
                                 aria-label="Resumen del look"
                             >
                                 <header class="look-story-header">
@@ -224,29 +208,12 @@ const lookJsonLd = {
                                     />
                                 </div>
 
-                                {showTotalPrice ? (
-                                    <div class="look-story-summary">
-                                        <div class="look-total-row">
-                                            <span class="look-total-label">
-                                                Total del look
-                                            </span>
-                                            <strong class="look-total-value">
-                                                {formattedTotalPrice}
-                                            </strong>
-                                        </div>
-                                        <p class="look-story-note">
-                                            Compra el look completo o cada prenda por
-                                            separado.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div class="look-story-summary look-story-summary--note-only">
-                                        <p class="look-story-note">
-                                            Compra el look completo o cada prenda por
-                                            separado.
-                                        </p>
-                                    </div>
-                                )}
+                                <div class="look-story-summary">
+                                    <p class="look-story-note">
+                                        Compra el look completo o cada prenda por
+                                        separado.
+                                    </p>
+                                </div>
                             </aside>
 
                             <div class="look-products-col">
@@ -379,18 +346,6 @@ const lookJsonLd = {
         margin: 0;
     }
 
-    .look-banner-total {
-        font-family: var(--font-paragraphs);
-        font-size: 0.875rem;
-        color: #57534e;
-        margin: 0.25rem 0 0;
-    }
-
-    .look-banner-total strong {
-        color: #121212;
-        font-weight: 600;
-    }
-
     .look-grid-section {
         padding: 0 !important;
     }
@@ -450,33 +405,8 @@ const lookJsonLd = {
     }
 
     .look-story-summary {
-        padding-top: 0.85rem;
+        padding-top: 0.75rem;
         border-top: 1px solid #ece6dc;
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-    }
-
-    .look-total-row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 0.75rem;
-    }
-
-    .look-total-label {
-        font-family: var(--font-paragraphs);
-        font-size: 0.82rem;
-        color: #57534e;
-        letter-spacing: 0.02em;
-    }
-
-    .look-total-value {
-        font-family: var(--font-paragraphs);
-        font-size: 1.05rem;
-        font-weight: 600;
-        color: #121212;
-        letter-spacing: 0.01em;
     }
 
     .look-story-note {
@@ -643,13 +573,9 @@ const lookJsonLd = {
             position: static;
             display: grid;
             grid-template-columns: minmax(128px, 42%) minmax(0, 1fr);
-            grid-template-rows: auto auto;
-            grid-template-areas:
-                "media header"
-                "media summary";
+            grid-template-areas: "media header";
             column-gap: 1rem;
-            row-gap: 0.65rem;
-            align-content: center;
+            align-items: center;
             padding: 0.9rem 1rem;
             background-color: #faf7f2;
             border-right: none;
@@ -673,17 +599,8 @@ const lookJsonLd = {
 
         .look-story-header {
             grid-area: header;
-            align-self: end;
-            gap: 0.2rem;
-        }
-
-        .look-story-aside--no-total .look-story-header {
-            grid-row: 1 / -1;
             align-self: center;
-        }
-
-        .look-story-aside--no-total .look-story-summary--note-only {
-            display: none;
+            gap: 0.2rem;
         }
 
         .look-eyebrow {
@@ -693,32 +610,6 @@ const lookJsonLd = {
         }
 
         .look-story-summary {
-            grid-area: summary;
-            align-self: start;
-            padding-top: 0.55rem;
-            border-top: 1px solid #e6dfd3;
-            gap: 0.15rem;
-        }
-
-        .look-total-row {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 0.1rem;
-        }
-
-        .look-total-label {
-            font-size: 0.7rem;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #6b655e;
-        }
-
-        .look-total-value {
-            font-size: 1.05rem;
-            line-height: 1.2;
-        }
-
-        .look-story-note {
             display: none;
         }
 
