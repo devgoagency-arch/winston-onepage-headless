@@ -68,7 +68,7 @@ const countLabel = productCount === 1 ? "1 prenda" : `${productCount} prendas`;
 const storyGridVariant =
     productCount === 1
         ? "look-story-grid--single"
-        : productCount === 2 || productCount === 4
+        : productCount === 2
           ? "look-story-grid--two"
           : "look-story-grid--multi";
 
@@ -203,10 +203,10 @@ const lookJsonLd = {
                         <div class="look-with-story">
                             <aside
                                 class={`look-story-aside${showTotalPrice ? "" : " look-story-aside--no-total"}`}
-                                aria-label="Resumen del look de la historia"
+                                aria-label="Resumen del look"
                             >
                                 <header class="look-story-header">
-                                    <p class="look-eyebrow">LOOK DE LA HISTORIA</p>
+                                    <p class="look-eyebrow">LOOK COMPLETO</p>
                                     <h1 class="look-heading">Lleva este look</h1>
                                     <p class="look-subtitle">
                                         {countLabel} · Elige tu talla en cada una
@@ -216,7 +216,7 @@ const lookJsonLd = {
                                 <div class="look-story-frame">
                                     <img
                                         src={storyImage.url}
-                                        alt="Look de la historia Winston & Harry"
+                                        alt="Imagen del look Winston & Harry"
                                         class="look-story-img"
                                         loading="eager"
                                         decoding="async"
@@ -272,7 +272,7 @@ const lookJsonLd = {
                             <div class="look-story-empty-media">
                                 <img
                                     src={storyImage.url}
-                                    alt="Look de la historia Winston & Harry"
+                                    alt="Imagen del look Winston & Harry"
                                     class="look-story-img"
                                     loading="eager"
                                     decoding="async"

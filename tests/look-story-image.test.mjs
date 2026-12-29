@@ -426,8 +426,11 @@ test('src/pages/look/index.astro conserva validación de imagen, aplica UX edito
     assert.match(source, /validateLookStoryImage\(url\.searchParams\.get\("img"\)\)/);
     assert.match(source, /image=\{storyImage \? storyImage\.url : undefined\}/);
 
-    // Textos editoriales exactos y cierre inferior
-    assert.match(source, /LOOK DE LA HISTORIA/);
+    // Textos editoriales neutrales y cierre inferior (sin mencionar "historia")
+    assert.match(source, /LOOK COMPLETO/);
+    assert.match(source, /aria-label="Resumen del look"/);
+    assert.match(source, /alt="Imagen del look Winston & Harry"/);
+    assert.doesNotMatch(source, /historia/i);
     assert.match(source, /Lleva este look/);
     assert.match(source, /Elige tu talla en cada una/);
     assert.match(source, /Prendas de este look \(\{productCount\}\)/);
@@ -435,8 +438,9 @@ test('src/pages/look/index.astro conserva validación de imagen, aplica UX edito
     assert.match(source, /Compra el look completo o cada prenda por[\s\S]*?separado\./);
     assert.match(source, /Ver toda la tienda/);
 
-    // Grilla simétrica para 1, 2/4 y 3/5+ prendas
-    assert.match(source, /productCount === 2 \|\| productCount === 4/);
+    // Grilla para 1, 2 y 3+ prendas (3 columnas en escritorio, incluyendo 4 prendas)
+    assert.match(source, /productCount === 2\b/);
+    assert.doesNotMatch(source, /productCount === 2 \|\| productCount === 4/);
     assert.match(source, /look-story-grid--single/);
     assert.match(source, /look-story-grid--two/);
     assert.match(source, /look-story-grid--multi/);
