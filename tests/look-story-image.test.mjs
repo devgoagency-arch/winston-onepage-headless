@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import {
     LOOK_STORY_UPLOADS_PREFIX,
     validateLookStoryImage,
@@ -413,4 +414,39 @@ test('POST /api/look/upload-image responde 503 cuando no hay configuración de a
         const json = await res.json();
         assert.equal(json.ok, false);
     });
+});
+
+test('src/pages/look/index.astro conserva validación de imagen, aplica UX editorial, grilla inteligente, total COP y JSON-LD', () => {
+    const source = fs.readFileSync(
+        new URL('../src/pages/look/index.astro', import.meta.url),
+        'utf8'
+    );
+
+    // Conserva validación estricta e imagen OG en Layout
+    assert.match(source, /validateLookStoryImage\(url\.searchParams\.get\("img"\)\)/);
+    assert.match(source, /image=\{storyImage \? storyImage\.url : undefined\}/);
+
+    // Textos editoriales exactos y cierre inferior
+    assert.match(source, /LOOK DE LA HISTORIA/);
+    assert.match(source, /Lleva este look/);
+    assert.match(source, /Elige tu talla en cada una/);
+    assert.match(source, /Prendas de este look \(\{productCount\}\)/);
+    assert.match(source, /Total del look/);
+    assert.match(source, /Compra el look completo o cada prenda por[\s\S]*?separado\./);
+    assert.match(source, /Ver toda la tienda/);
+
+    // Grilla simétrica para 1, 2/4 y 3/5+ prendas
+    assert.match(source, /productCount === 2 \|\| productCount === 4/);
+    assert.match(source, /look-story-grid--single/);
+    assert.match(source, /look-story-grid--two/);
+    assert.match(source, /look-story-grid--multi/);
+
+    // Total COP con Intl.NumberFormat('es-CO') solo si todos los precios son válidos
+    assert.match(source, /allProductsHaveValidPrice/);
+    assert.match(source, /Intl\.NumberFormat\("es-CO"/);
+
+    // Schema JSON-LD con CollectionPage + ItemList
+    assert.match(source, /application\/ld\+json/);
+    assert.match(source, /CollectionPage/);
+    assert.match(source, /ItemList/);
 });
